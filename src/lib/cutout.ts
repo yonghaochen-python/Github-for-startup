@@ -214,6 +214,18 @@ async function withoutPerson(bitmap: ImageBitmap): Promise<Blob | null | undefin
   }
 }
 
+/** Whether a good share of the picture is already see-through (it's a cut-out already). */
+function alreadyCut(bitmap: ImageBitmap): boolean {
+  const side = 96;
+  const canvas = new OffscreenCanvas(side, side);
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(bitmap, 0, 0, side, side);
+  const { data } = ctx.getImageData(0, 0, side, side);
+  let clear = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 16) clear++;
+  return clear / (side * side) > 0.05;
+}
+
 /** How many kept pixels (alpha over half) the biggest connected part has. */
 function largestPart(alpha: Uint8ClampedArray, w: number, h: number): number {
   const seen = new Uint8Array(w * h);
@@ -277,6 +289,9 @@ export async function cutOut(image: Blob): Promise<Blob | null> {
     // Someone wearing it: keep only the clothes (or the accessory) and erase the person.
     const personless = await withoutPerson(bitmap);
     if (personless !== undefined) return personless;
+    // Already a cut-out (see-through around the piece) with no one in it: it's done. Cutting it again would make the
+    // model pick out just "the main thing" in it, like one leg of a pair of trousers.
+    if (alreadyCut(bitmap)) return null;
     const [mask, parts] = await Promise.all([predictMask(bitmap), personParts(bitmap)]);
     // Hair, a face with some skin, or plenty of skin, with clothes on: someone is wearing it, so keep only their
     // clothes (not their arms, face or hair). A little "skin" or "face" alone isn't enough: brown leather can look
