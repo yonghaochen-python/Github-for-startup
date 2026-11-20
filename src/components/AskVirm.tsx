@@ -15,7 +15,7 @@ export const MIRROR_STARTERS = ["How does this look on me?", "What would make th
 /**
  * Ask Virm: the ✦ in the top bar opens a stylist to chat with, on any page. In Studio it also looks at the mirror (the
  * try-on picture of you, or your photo), so its advice is about this look on you. Answers point to pieces from your
- * own closet (Wear puts one on in Studio). The chat lives only in this page: nothing is saved.
+ * own closet (Try on puts one on in Studio and tries the look on). The chat lives only in this page: nothing is saved.
  */
 export function AskVirm() {
   const [open, setOpen] = useState(false);
@@ -173,8 +173,12 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
                       <li key={id} className="w-[84px] shrink-0">
                         {/* eslint-disable-next-line @next/next/no-img-element -- the person's own closet piece */}
                         <img src={p.imageUrl} alt={p.description} className="h-[84px] w-[84px] rounded-[12px] bg-white object-contain p-1" />
-                        <button onClick={() => wear(id)} className={`mt-1 w-full rounded-full py-1 text-[11.5px] font-semibold ${onDark ? "bg-white text-[#121821]" : "bg-[#121821] text-white"}`}>
-                          Wear
+                        <button
+                          onClick={() => wear(id)}
+                          title="Put it on and try the look on (uses 1 photo try-on)"
+                          className={`mt-1 w-full rounded-full py-1 text-[11.5px] font-semibold ${onDark ? "bg-white text-[#121821]" : "bg-[#121821] text-white"}`}
+                        >
+                          Try on
                         </button>
                       </li>
                     );

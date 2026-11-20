@@ -875,16 +875,41 @@ export default function StudioPage() {
     const piece = (closet ?? []).find((c) => c.id === id) ?? shopPicks.find((p) => p.id === id) ?? shopTryOns.find((p) => p.id === id);
     if (piece && !pieceIds.has(id)) pick(piece);
   }
-  // Ask Virm: it sees what's worn here, and its Wear buttons put a piece on (or, from another page, ?wear=<id>).
+  // Ask Virm: it sees what's worn here, and its Try on buttons put a piece on and try the look on (from another page,
+  // ?wear=<id> does the same). One photo try-on, like pressing Try On.
   const wearNow = useRef(wearById);
+  const tryNow = useRef(tryOn);
+  const tryAfterWear = useRef(false);
   useEffect(() => {
     wearNow.current = wearById;
+    tryNow.current = tryOn;
     setAskOutfit(pieces.map((p) => p.id));
     // The mirror, for Ask Virm to look at: this look's try-on picture, or the person's own photo before a try-on.
     setAskMirror(mode === "photo" && !hasShopPieces && picture && look.outfitId ? { outfitId: look.outfitId } : mode === "photo" && hasPhoto ? { photo: true } : null);
   });
+  const wearAndTry = useRef((id: string) => {
+    const already = pieces.some((p) => p.id === id);
+    tryAfterWear.current = !already;
+    wearNow.current(id);
+    // Already on: just try the look on (if it isn't already showing).
+    if (already) setTimeout(() => tryNow.current(), 0);
+  });
   useEffect(() => {
-    const onWear = (e: Event) => wearNow.current(String((e as CustomEvent<string>).detail));
+    wearAndTry.current = (id: string) => {
+      const already = pieces.some((p) => p.id === id);
+      tryAfterWear.current = !already;
+      wearNow.current(id);
+      if (already && !picture) setTimeout(() => tryNow.current(), 0);
+    };
+  });
+  // The piece is on: now the try-on, with the new outfit.
+  useEffect(() => {
+    if (!tryAfterWear.current) return;
+    tryAfterWear.current = false;
+    setTimeout(() => tryNow.current(), 0);
+  }, [pieces]);
+  useEffect(() => {
+    const onWear = (e: Event) => wearAndTry.current(String((e as CustomEvent<string>).detail));
     window.addEventListener(WEAR_EVENT, onWear);
     return () => window.removeEventListener(WEAR_EVENT, onWear);
   }, []);
@@ -893,7 +918,7 @@ export default function StudioPage() {
     if (!askedToWear.current || !closet) return;
     const id = askedToWear.current;
     askedToWear.current = null;
-    wearNow.current(id);
+    wearAndTry.current(id);
   }, [closet]);
   const carriesPiece = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes(PIECE_DRAG_TYPE);
   const carriesFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
@@ -1534,13 +1559,19 @@ export default function StudioPage() {
             <div role="dialog" aria-label="Mirror mode" className="fixed inset-0 z-[85] flex flex-col bg-[#0b0f14] text-white">
               {/* The mirror, as big as the screen allows. */}
               <div className="relative min-h-0 flex-1">
-                {(picture ?? stalePicture ?? (user?.photoVersion ? `/api/me/photo?v=${user.photoVersion}` : null)) && (
+                {(picture ?? lastPicture ?? (user?.photoVersion ? `/api/me/photo?v=${user.photoVersion}` : null)) && (
                   // eslint-disable-next-line @next/next/no-img-element -- the person's own try-on or photo
                   <img
-                    src={(picture ?? stalePicture ?? `/api/me/photo?v=${user?.photoVersion}`) as string}
+                    src={(picture ?? lastPicture ?? `/api/me/photo?v=${user?.photoVersion}`) as string}
                     alt="You in the mirror"
-                    className="absolute inset-0 h-full w-full object-contain"
+                    className={`absolute inset-0 h-full w-full object-contain transition-opacity ${trying ? "opacity-50" : ""}`}
                   />
+                )}
+                {trying && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+                    <span className="h-10 w-10 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />
+                    <span className="rounded-full bg-black/60 px-4 py-1.5 text-[12px] text-white">{STATUS_STEPS[statusIndex]}</span>
+                  </div>
                 )}
                 {picture && (
                   <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[1px] text-white/85">
