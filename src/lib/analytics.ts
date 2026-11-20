@@ -53,6 +53,9 @@ export type EventName =
   | "tryon_extra_cost"
   /** Photo try-on: the AI check of a new picture (Claude, real cost in costMicros). */
   | "ai_cost_tryon_check"
+  /** Ask Virm: a question answered (counted for the monthly allowance), and its real Claude cost. */
+  | "ask_used"
+  | "ai_cost_ask"
   /** Photo try-on: the check found a problem and a second try was made automatically. */
   | "tryon_auto_retry"
   /** Photo try-on was down on Virm's side (the try-on service's balance ran out, or its key was rejected). */

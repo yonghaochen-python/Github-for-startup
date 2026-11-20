@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { CompassIcon, MirrorIcon, SparkleIcon, UserIcon } from "@/components/Icons";
 import { PricingSheet } from "@/components/Pricing";
+import { AskVirm } from "@/components/AskVirm";
 import { useBillingStatus } from "@/lib/useBillingStatus";
 
 type Section = "mystyle" | "discover" | "studio" | "profile";
@@ -228,6 +229,8 @@ export function Nav() {
         )}
 
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+          {/* Ask Virm: the stylist, on every page. */}
+          {user && <AskVirm />}
           {/* Plans, one tap away on every page; they open over the page instead of leaving it. */}
           {/* Not for Plus members (they manage Plus from Profile). */}
           {user && !subscribed && (

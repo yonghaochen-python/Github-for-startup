@@ -15,6 +15,7 @@ import { ShareArrowButton, ShareTray } from "@/components/ShareLooks";
 import { SaveToggle } from "@/components/SaveToggle";
 import { useToast } from "@/components/Toast";
 import { CameraIcon, MirrorIcon, SearchIcon } from "@/components/Icons";
+import { setAskOutfit, WEAR_EVENT } from "@/lib/askContext";
 import { ErrorNote, PageShell, btnPrimary, btnSecondary, mirrorFrame } from "@/components/ui";
 import { OutfitFlatLay } from "@/components/OutfitFlatLay";
 import { MirrorPieces } from "@/components/MirrorPieces";
@@ -871,6 +872,24 @@ export default function StudioPage() {
     const piece = (closet ?? []).find((c) => c.id === id) ?? shopPicks.find((p) => p.id === id) ?? shopTryOns.find((p) => p.id === id);
     if (piece && !pieceIds.has(id)) pick(piece);
   }
+  // Ask Virm: it sees what's worn here, and its Wear buttons put a piece on (or, from another page, ?wear=<id>).
+  const wearNow = useRef(wearById);
+  useEffect(() => {
+    wearNow.current = wearById;
+    setAskOutfit(pieces.map((p) => p.id));
+  });
+  useEffect(() => {
+    const onWear = (e: Event) => wearNow.current(String((e as CustomEvent<string>).detail));
+    window.addEventListener(WEAR_EVENT, onWear);
+    return () => window.removeEventListener(WEAR_EVENT, onWear);
+  }, []);
+  const askedToWear = useRef(searchParams.get("wear"));
+  useEffect(() => {
+    if (!askedToWear.current || !closet) return;
+    const id = askedToWear.current;
+    askedToWear.current = null;
+    wearNow.current(id);
+  }, [closet]);
   const carriesPiece = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes(PIECE_DRAG_TYPE);
   const carriesFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 

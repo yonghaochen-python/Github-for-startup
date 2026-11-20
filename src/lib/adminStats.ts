@@ -208,6 +208,7 @@ export async function computeAdminStats(from: Date, to: Date) {
       reused: withName("tryon_reused").length,
     },
     { key: "tryon_check", label: "Try-on check", ...fromEvents("ai_cost_tryon_check"), estimatedMicros: 0, reused: null },
+    { key: "ask", label: "Ask Virm", ...fromEvents("ai_cost_ask"), estimatedMicros: 0, reused: null },
     {
       key: "live",
       label: "Live try-on",
