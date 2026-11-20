@@ -44,40 +44,17 @@ export async function keepItemBackground<T extends Item>(item: T): Promise<T | n
   return ((await res.json()) as { item: T }).item;
 }
 
-/** Pieces photographed on someone, remembered on this device: they get "Enhance with AI remakes it" instead of a rough cut-out. */
-const WORN_KEY = "virm-worn-photos";
-
-export function wornPhotoIds(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(WORN_KEY) ?? "[]") as string[]);
-  } catch {
-    return new Set();
-  }
-}
-
-function rememberWornPhoto(id: string): void {
-  try {
-    const ids = [...wornPhotoIds(), id].slice(-300);
-    localStorage.setItem(WORN_KEY, JSON.stringify(ids));
-  } catch {}
-}
-
 /**
  * After pieces are added: removes their backgrounds one at a time (if the person wants that), quietly. A photo of
- * someone wearing the piece keeps its photo instead (a free cut-out of it comes out rough), and `onWorn` hears about it
- * so the piece can suggest Enhance with AI, which remakes it on its own.
+ * someone wearing the piece keeps its photo instead (a free cut-out of it comes out rough).
  */
-export async function removeBackgroundsAfterAdding<T extends Item>(items: T[], onDone: (item: T) => void, onWorn?: (item: T) => void): Promise<void> {
+export async function removeBackgroundsAfterAdding<T extends Item>(items: T[], onDone: (item: T) => void): Promise<void> {
   if (!removeBackgroundPreferred()) return;
   for (const item of items) {
     const photo = await fetch(item.imageUrl)
       .then((r) => (r.ok ? r.blob() : null))
       .catch(() => null);
-    if (photo && (await showsPerson(photo).catch(() => false))) {
-      rememberWornPhoto(item.id);
-      onWorn?.(item);
-      continue;
-    }
+    if (photo && (await showsPerson(photo).catch(() => false))) continue;
     const updated = await removeItemBackground(item).catch(() => null);
     if (updated) onDone(updated);
   }
