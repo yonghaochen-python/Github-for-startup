@@ -1,6 +1,6 @@
 "use client";
 
-import { cutOut, showsPerson } from "@/lib/cutout";
+import { cutOut } from "@/lib/cutout";
 
 /** The person's choice for new pieces, remembered on this device. Background removal is on unless they turn it off. */
 const PREF_KEY = "virm-remove-background";
@@ -46,15 +46,12 @@ export async function keepItemBackground<T extends Item>(item: T): Promise<T | n
 
 /**
  * After pieces are added: removes their backgrounds one at a time (if the person wants that), quietly. A photo of
- * someone wearing the piece keeps its photo instead (a free cut-out of it comes out rough).
+ * someone wearing the piece is cut out too, with the person erased, when that comes out clean (a jacket worn open);
+ * when it wouldn't (arms folded over a top), the photo stays.
  */
 export async function removeBackgroundsAfterAdding<T extends Item>(items: T[], onDone: (item: T) => void): Promise<void> {
   if (!removeBackgroundPreferred()) return;
   for (const item of items) {
-    const photo = await fetch(item.imageUrl)
-      .then((r) => (r.ok ? r.blob() : null))
-      .catch(() => null);
-    if (photo && (await showsPerson(photo).catch(() => false))) continue;
     const updated = await removeItemBackground(item).catch(() => null);
     if (updated) onDone(updated);
   }

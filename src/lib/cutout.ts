@@ -196,6 +196,10 @@ async function withoutPerson(bitmap: ImageBitmap): Promise<Blob | null | undefin
     // Arms or hands across the piece leave it in bits once they're erased: no clean cut-out is possible (Enhance with AI
     // can redraw it whole), so keep the photo. The biggest single piece must hold most of what's kept.
     if (largestPart(alpha, mw, mh) < kept * 0.8) return null;
+    // Other clothes they're wearing (a dark top and trousers under a light jacket) count as "clothes" too. When what's
+    // kept is clearly two very different shades, the bigger one is the piece: the other is dropped (an open jacket may
+    // then be two halves, which is right).
+    if (!accessory && dropOtherShade(bitmap, alpha, mw, mh, kept) / n < 0.01) return null;
 
     const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
     const w = Math.max(1, Math.round(bitmap.width * scale));
@@ -215,34 +219,82 @@ async function withoutPerson(bitmap: ImageBitmap): Promise<Blob | null | undefin
 }
 
 /**
- * Whether the photo shows someone wearing the piece (hair, a face with some skin, or plenty of skin), by the same
- * model and rules as the cut-out. False when the model can't run here.
+ * Drops the second shade when what's kept is plainly two (light and dark, far apart, the smaller one a real part of it),
+ * e.g. the dark clothes under a light jacket. Returns how many pixels are still kept. Mixed or patterned pieces don't
+ * split this cleanly and are left as they are.
  */
-export async function showsPerson(image: Blob): Promise<boolean> {
-  const bitmap = await createImageBitmap(image);
-  let result;
-  try {
-    const segmenter = await loadSegmenter();
-    result = segmenter.segment(bitmap);
-    const masks = result.confidenceMasks;
-    if (!masks || masks.length < 6) return false;
-    const [, hair, body, face] = masks.map((m) => m.getAsFloat32Array());
-    const n = hair.length;
-    let hairs = 0;
-    let faces = 0;
-    let skins = 0;
-    for (let i = 0; i < n; i++) {
-      if (hair[i] > 0.5) hairs++;
-      if (face[i] > 0.5) faces++;
-      if (body[i] > 0.5) skins++;
-    }
-    return hairs / n > 0.003 || (faces / n > 0.003 && skins / n > 0.01) || skins / n > 0.08;
-  } catch {
-    return false;
-  } finally {
-    result?.close();
-    bitmap.close();
+function dropOtherShade(bitmap: ImageBitmap, alpha: Uint8ClampedArray, w: number, h: number, kept: number): number {
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  const { data } = ctx.getImageData(0, 0, w, h);
+  const lum = new Float32Array(w * h);
+  const hist = new Array<number>(256).fill(0);
+  for (let i = 0; i < w * h; i++) {
+    if (alpha[i * 4 + 3] < 128) continue;
+    const l = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+    lum[i] = l;
+    hist[Math.min(255, Math.round(l))]++;
   }
+  // Otsu: the split between the two shades that separates them best.
+  let total = 0;
+  let sum = 0;
+  for (let t = 0; t < 256; t++) {
+    total += hist[t];
+    sum += t * hist[t];
+  }
+  let best = -1;
+  let split = 128;
+  let wB = 0;
+  let sumB = 0;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (!wB || wB === total) continue;
+    sumB += t * hist[t];
+    const mB = sumB / wB;
+    const mF = (sum - sumB) / (total - wB);
+    const between = wB * (total - wB) * (mB - mF) ** 2;
+    if (between > best) {
+      best = between;
+      split = t;
+    }
+  }
+  let darkN = 0;
+  let darkSum = 0;
+  let lightSum = 0;
+  for (let t = 0; t < 256; t++) {
+    if (t <= split) {
+      darkN += hist[t];
+      darkSum += t * hist[t];
+    } else lightSum += t * hist[t];
+  }
+  const lightN = total - darkN;
+  if (!darkN || !lightN) return kept;
+  const gap = lightSum / lightN - darkSum / darkN;
+  const minor = Math.min(darkN, lightN) / total;
+  if (gap < 110 || minor < 0.025 || minor > 0.45) return kept;
+  const dropDark = darkN < lightN;
+  // Only a solid area of the other shade (an inner top, a band of shirt), never scattered bits: letters or a print on the
+  // piece itself are many small spots, and stay.
+  const other = new Uint8ClampedArray(w * h * 4);
+  let otherN = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (alpha[i * 4 + 3] < 128) continue;
+    if (dropDark ? lum[i] <= split : lum[i] > split) {
+      other[i * 4 + 3] = 255;
+      otherN++;
+    }
+  }
+  if (!otherN || largestPart(other, w, h) < otherN * 0.6) return kept;
+  let left = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (alpha[i * 4 + 3] < 128) continue;
+    // A little room around the split, so the piece's own shadows and highlights stay.
+    const other = dropDark ? lum[i] <= split - 12 : lum[i] > split + 12;
+    if (other) alpha[i * 4 + 3] = 0;
+    else left++;
+  }
+  return left;
 }
 
 /** Whether a good share of the picture is already see-through (it's a cut-out already). */
