@@ -4,6 +4,7 @@ import { getBalances } from "@/lib/credits";
 import { addUsage, anthropic, CLASSIFY_MODEL, firstText, newMeter, type AiMeter } from "@/lib/anthropic";
 import { styleProfileFor } from "@/lib/studioReports";
 import { loadPortrait } from "@/lib/portrait";
+import { isSavedPhotoKey, loadOutfitTryOn, loadPersonalPhoto } from "@/lib/personalPhoto";
 
 /**
  * Ask Virm: a stylist anyone signed in can ask, from any page. It knows the person's AI Stylist results (their colors,
@@ -53,6 +54,7 @@ How you answer:
 - Use what you know about them: their color season and best colors, their style direction, their closet, and the outfit they have on now (when given). Say why ("your soft autumn coloring", "it balances the wide legs").
 - When their closet has pieces that fit your advice, put those pieces' ids in pieceIds (at most 4, best first) and mention them by name. Only use ids from their closet list. If nothing in their closet fits, say what to look for instead and leave pieceIds empty.
 - If they ask what colors suit them and there is no color analysis yet and no photo was shared, say you can tell from their photo (they can tap "Use my photo") or that the AI Stylist's color analysis gives the full answer.
+- When a picture of them in the mirror is shared, look at it closely and talk about THIS look on THEM: what works, the fit and proportions (lengths, where pieces hit, volume top vs bottom), how the colors sit with their coloring, and one or two concrete changes (a different piece from their closet, tucking, rolling sleeves, a shoe, a layer). Be honest and kind. The picture is an AI try-on preview, so don't judge tiny details like exact fabric texture.
 
 Limits:
 - Only style, clothing, beauty-adjacent styling (makeup and hair colors as they relate to their look) and outfits. For anything else, say kindly that you're their stylist and steer back.
@@ -119,16 +121,40 @@ export function cleanTurns(raw: unknown): AskTurn[] | null {
   return out.length && out[out.length - 1].role === "user" ? out : null;
 }
 
-export async function askVirm(userId: string, turns: AskTurn[], outfitIds: string[], withPhoto: boolean): Promise<AskAnswer> {
+export type AskMirror = { outfitId: string } | { photo: true } | null;
+
+/** The mirror's picture, only ever this person's own: the try-on of one of their outfits, or their saved photo. */
+async function mirrorPicture(userId: string, mirror: AskMirror): Promise<{ bytes: Uint8Array; mediaType: string; label: string } | null> {
+  if (!mirror) return null;
+  if ("outfitId" in mirror) {
+    const owned = await prisma.outfit.findFirst({ where: { id: mirror.outfitId, userId }, select: { id: true } });
+    const img = owned ? await loadOutfitTryOn(userId, owned.id).catch(() => null) : null;
+    return img ? { ...img, label: "(This is me in the mirror right now: an AI try-on of the outfit I'm wearing.)" } : null;
+  }
+  const me = await prisma.user.findUnique({ where: { id: userId }, select: { selfieUrl: true } });
+  const key = me?.selfieUrl ?? null;
+  const img = key && isSavedPhotoKey(key) ? await loadPersonalPhoto(key).catch(() => null) : null;
+  return img ? { ...img, label: "(This is me in the mirror right now, in my own clothes.)" } : null;
+}
+
+export async function askVirm(userId: string, turns: AskTurn[], outfitIds: string[], withPhoto: boolean, mirror: AskMirror = null): Promise<AskAnswer> {
   const meter = newMeter();
-  const { text, closetIds } = await contextFor(userId);
+  const [{ text, closetIds }, inMirror] = await Promise.all([contextFor(userId), mirrorPicture(userId, mirror)]);
   const wearing = outfitIds.filter((id) => closetIds.has(id)).slice(0, 8);
-  const portrait = withPhoto ? await loadPortrait(userId).catch(() => null) : null;
+  // The mirror picture already shows them; the portrait is only for "Use my photo" when there's no mirror picture.
+  const portrait = withPhoto && !inMirror ? await loadPortrait(userId).catch(() => null) : null;
 
   const messages: Anthropic.MessageParam[] = turns.map((t, i) => {
     const isLast = i === turns.length - 1;
     if (!isLast || t.role !== "user") return { role: t.role, content: t.text };
     const content: Anthropic.ContentBlockParam[] = [];
+    if (inMirror) {
+      content.push({
+        type: "image",
+        source: { type: "base64", media_type: inMirror.mediaType as "image/jpeg" | "image/png" | "image/webp", data: Buffer.from(inMirror.bytes).toString("base64") },
+      });
+      content.push({ type: "text", text: inMirror.label });
+    }
     if (portrait) {
       content.push({
         type: "image",

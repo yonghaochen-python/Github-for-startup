@@ -14,8 +14,9 @@ import { SavedPhotoSetup, uploadSavedPhoto } from "@/components/SavedPhoto";
 import { ShareArrowButton, ShareTray } from "@/components/ShareLooks";
 import { SaveToggle } from "@/components/SaveToggle";
 import { useToast } from "@/components/Toast";
-import { CameraIcon, MirrorIcon, SearchIcon } from "@/components/Icons";
-import { setAskOutfit, WEAR_EVENT } from "@/lib/askContext";
+import { CameraIcon, MirrorIcon, SearchIcon, SparkleIcon } from "@/components/Icons";
+import { AskChat } from "@/components/AskVirm";
+import { setAskMirror, setAskOutfit, WEAR_EVENT } from "@/lib/askContext";
 import { ErrorNote, PageShell, btnPrimary, btnSecondary, mirrorFrame } from "@/components/ui";
 import { OutfitFlatLay } from "@/components/OutfitFlatLay";
 import { MirrorPieces } from "@/components/MirrorPieces";
@@ -188,6 +189,8 @@ export default function StudioPage() {
   const [showKeys, setShowKeys] = useState(false);
   const swipeFrom = useRef<number | null>(null);
   // Phones: what shows under the mirror. Outfit = the picks and Try On; Closet = My Closet, right on the page.
+  // Mirror mode: the mirror full screen with the stylist chat over it (no closet or outfit panels).
+  const [mirrorMode, setMirrorMode] = useState(false);
   const [phonePanel, setPhonePanel] = useState<"outfit" | "closet">(() => (searchParams.get("closet") === "1" && isPhone() ? "closet" : "outfit"));
   useEffect(() => {
     if (!addOnOpen || !(closetOpen || phonePanel === "closet")) return;
@@ -877,6 +880,8 @@ export default function StudioPage() {
   useEffect(() => {
     wearNow.current = wearById;
     setAskOutfit(pieces.map((p) => p.id));
+    // The mirror, for Ask Virm to look at: this look's try-on picture, or the person's own photo before a try-on.
+    setAskMirror(mode === "photo" && !hasShopPieces && picture && look.outfitId ? { outfitId: look.outfitId } : mode === "photo" && hasPhoto ? { photo: true } : null);
   });
   useEffect(() => {
     const onWear = (e: Event) => wearNow.current(String((e as CustomEvent<string>).detail));
@@ -1152,6 +1157,14 @@ export default function StudioPage() {
                 {!trying && (
                   <div className="absolute right-3 top-3 z-10 hidden flex-col gap-2 md:flex">
                     <button
+                      onClick={() => setMirrorMode(true)}
+                      aria-label="Mirror mode: ask your stylist about this look"
+                      title="Ask about this look"
+                      className="flex h-11 w-11 items-center justify-center rounded-full bg-[#121821] text-white shadow-sm hover:bg-[#2a3542]"
+                    >
+                      <SparkleIcon className="h-5 w-5" />
+                    </button>
+                    <button
                       onClick={() => setChangingPhoto(true)}
                       aria-label="Change photo"
                       title="Change photo"
@@ -1174,6 +1187,14 @@ export default function StudioPage() {
                   <>
                     <div className="absolute left-2 top-2 z-10 md:left-3 md:top-3">{modeSwitch(true)}</div>
                     <div className="absolute right-2 top-2 z-10 flex flex-col gap-1.5 md:hidden [&_a]:!h-9 [&_a]:!w-9 [&_button]:!h-9 [&_button]:!w-9">
+                      <button
+                        onClick={() => setMirrorMode(true)}
+                        aria-label="Mirror mode: ask your stylist about this look"
+                        title="Ask about this look"
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#121821] text-white shadow-sm"
+                      >
+                        <SparkleIcon className="h-[18px] w-[18px]" />
+                      </button>
                       <button
                         onClick={() => setChangingPhoto(true)}
                         aria-label="Change photo"
@@ -1508,6 +1529,32 @@ export default function StudioPage() {
           {/* The top 3 picks, below the mirror on phones: the last Style it ideas, or three free outfits (Style it with no theme makes new ones). */}
           <OutfitPicks {...picksProps} />
         </div>
+        {mirrorMode &&
+          createPortal(
+            <div role="dialog" aria-label="Mirror mode" className="fixed inset-0 z-[85] flex flex-col bg-[#0b0f14] text-white">
+              {/* The mirror, as big as the screen allows. */}
+              <div className="relative min-h-0 flex-1">
+                {(picture ?? stalePicture ?? (user?.photoVersion ? `/api/me/photo?v=${user.photoVersion}` : null)) && (
+                  // eslint-disable-next-line @next/next/no-img-element -- the person's own try-on or photo
+                  <img
+                    src={(picture ?? stalePicture ?? `/api/me/photo?v=${user?.photoVersion}`) as string}
+                    alt="You in the mirror"
+                    className="absolute inset-0 h-full w-full object-contain"
+                  />
+                )}
+                {picture && (
+                  <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[1px] text-white/85">
+                    AI try-on
+                  </span>
+                )}
+              </div>
+              {/* The stylist, over the bottom of the mirror. */}
+              <section className="flex max-h-[46dvh] min-h-[220px] flex-col border-t border-white/10 bg-[#0b0f14]/92 backdrop-blur-xl md:mx-auto md:mb-4 md:w-full md:max-w-xl md:rounded-[24px] md:border">
+                <AskChat onClose={() => setMirrorMode(false)} onDark />
+              </section>
+            </div>,
+            document.body
+          )}
       </PageShell>
     </main>
   );

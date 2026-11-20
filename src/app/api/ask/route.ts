@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     return asResponse(res);
   }
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "Ask Virm isn't available right now." }, { status: 503, headers: noStore });
-  const body = (await request.json().catch(() => ({}))) as { turns?: unknown; outfit?: unknown; photo?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { turns?: unknown; outfit?: unknown; photo?: unknown; mirror?: unknown };
   const turns = cleanTurns(body.turns);
   if (!turns) return NextResponse.json({ error: "Write a question first." }, { status: 400, headers: noStore });
   const allowance = await askAllowance(user.id);
@@ -41,7 +41,9 @@ export async function POST(request: Request) {
   }
   const outfit = Array.isArray(body.outfit) ? body.outfit.filter((id): id is string => typeof id === "string").slice(0, 12) : [];
   try {
-    const answer = await askVirm(user.id, turns, outfit, body.photo === true);
+    const m = body.mirror as { outfitId?: unknown; photo?: unknown } | null | undefined;
+    const mirror = m && typeof m.outfitId === "string" ? { outfitId: m.outfitId.slice(0, 40) } : m && m.photo === true ? ({ photo: true } as const) : null;
+    const answer = await askVirm(user.id, turns, outfit, body.photo === true, mirror);
     await track(user.id, "ask_used");
     await track(user.id, "ai_cost_ask", { costMicros: answer.meter.costMicros });
     return NextResponse.json(
