@@ -119,10 +119,164 @@ async function personParts(bitmap: ImageBitmap): Promise<PersonParts | null> {
   }
 }
 
+/** A max filter (grows the marked area by `r` pixels), used to keep a thin margin away from skin. */
+function grow(mask: Float32Array, w: number, h: number, r: number): Float32Array {
+  if (r < 1) return mask;
+  const tmp = new Float32Array(mask.length);
+  const out = new Float32Array(mask.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let m = 0;
+      for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) m = Math.max(m, mask[y * w + k]);
+      tmp[y * w + x] = m;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      let m = 0;
+      for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) m = Math.max(m, tmp[k * w + x]);
+      out[y * w + x] = m;
+    }
+  }
+  return out;
+}
+
+/**
+ * A photo of someone wearing (or holding) the piece: keep only the clothes, or the accessory, and erase the person
+ * (skin, face, hair), at the photo's own detail, with a thin margin kept away from skin so no neck, hands or arms are
+ * left at the edges. Undefined when there's no person in the photo (then the usual background removal runs).
+ * Null when nothing clear is left.
+ */
+async function withoutPerson(bitmap: ImageBitmap): Promise<Blob | null | undefined> {
+  let masks;
+  let result;
+  try {
+    const segmenter = await loadSegmenter();
+    result = segmenter.segment(bitmap);
+    masks = result.confidenceMasks;
+  } catch {
+    return undefined;
+  }
+  try {
+    if (!masks || masks.length < 6) return undefined;
+    // Classes: 0 background, 1 hair, 2 body skin, 3 face skin, 4 clothes, 5 others (bags, hats, glasses).
+    const [, hair, body, face, cloth, other] = masks.map((m) => m.getAsFloat32Array());
+    const mw = masks[0].width;
+    const mh = masks[0].height;
+    const n = mw * mh;
+    let hairs = 0;
+    let faces = 0;
+    let skins = 0;
+    let clothes = 0;
+    let others = 0;
+    for (let i = 0; i < n; i++) {
+      if (hair[i] > 0.5) hairs++;
+      if (face[i] > 0.5) faces++;
+      if (body[i] > 0.5) skins++;
+      if (cloth[i] > 0.5) clothes++;
+      if (other[i] > 0.5) others++;
+    }
+    // Someone is in it: hair, or a face with some skin, or plenty of skin. (A little "skin" alone can be brown leather.)
+    const person = hairs / n > 0.003 || (faces / n > 0.003 && skins / n > 0.01) || skins / n > 0.08;
+    if (!person) return undefined;
+    // Worn clothes, or (with hardly any clothes) the accessory they're showing, like sunglasses on a head.
+    const accessory = clothes / n < 0.03 && others / n > 0.002;
+    const keep = accessory ? other : cloth;
+    const personMask = new Float32Array(n);
+    for (let i = 0; i < n; i++) personMask[i] = Math.min(1, hair[i] + body[i] + face[i]);
+    const margin = grow(personMask, mw, mh, Math.max(1, Math.round(Math.max(mw, mh) * 0.004)));
+    const alpha = new Uint8ClampedArray(n * 4);
+    let kept = 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.min(1, Math.max(0, (keep[i] - margin[i] * 0.9 - 0.2) / 0.5));
+      alpha[i * 4 + 3] = Math.round(a * 255);
+      if (a > 0.5) kept++;
+    }
+    if (kept / n < (accessory ? 0.001 : 0.01)) return null;
+    // Arms or hands across the piece leave it in bits once they're erased: no clean cut-out is possible (Enhance with AI
+    // can redraw it whole), so keep the photo. The biggest single piece must hold most of what's kept.
+    if (largestPart(alpha, mw, mh) < kept * 0.8) return null;
+
+    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+    const maskCanvas = new OffscreenCanvas(mw, mh);
+    maskCanvas.getContext("2d")!.putImageData(new ImageData(alpha, mw, mh), 0, 0);
+    const canvas = new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(maskCanvas, 0, 0, w, h);
+    return await trimToPiece(canvas, w, h);
+  } finally {
+    result?.close();
+  }
+}
+
+/** How many kept pixels (alpha over half) the biggest connected part has. */
+function largestPart(alpha: Uint8ClampedArray, w: number, h: number): number {
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  let best = 0;
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || alpha[start * 4 + 3] < 128) continue;
+    let size = 0;
+    seen[start] = 1;
+    stack.push(start);
+    while (stack.length) {
+      const i = stack.pop()!;
+      size++;
+      const x = i % w;
+      const y = (i - x) / w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j >= 0 && !seen[j] && alpha[j * 4 + 3] >= 128) {
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+    }
+    best = Math.max(best, size);
+  }
+  return best;
+}
+
+/** The picture trimmed to what's left of it (empty edges cut off, with a small margin). Null when nothing is left. */
+async function trimToPiece(canvas: OffscreenCanvas, w: number, h: number): Promise<Blob | null> {
+  const ctx = canvas.getContext("2d")!;
+  const { data } = ctx.getImageData(0, 0, w, h);
+  let top = h;
+  let left = w;
+  let right = -1;
+  let bottom = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] > 24) {
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (y < top) top = y;
+        if (y > bottom) bottom = y;
+      }
+    }
+  }
+  if (right < left || bottom < top) return null;
+  const pad = Math.round(Math.max(w, h) * 0.02);
+  left = Math.max(0, left - pad);
+  top = Math.max(0, top - pad);
+  right = Math.min(w - 1, right + pad);
+  bottom = Math.min(h - 1, bottom + pad);
+  const trimmed = new OffscreenCanvas(right - left + 1, bottom - top + 1);
+  trimmed.getContext("2d")!.drawImage(canvas, left, top, trimmed.width, trimmed.height, 0, 0, trimmed.width, trimmed.height);
+  return await trimmed.convertToBlob({ type: "image/png" });
+}
+
 /** Cuts the background out of a clothing picture. Null means "keep the original" (nothing clear was found). */
 export async function cutOut(image: Blob): Promise<Blob | null> {
   const bitmap = await createImageBitmap(image);
   try {
+    // Someone wearing it: keep only the clothes (or the accessory) and erase the person.
+    const personless = await withoutPerson(bitmap);
+    if (personless !== undefined) return personless;
     const [mask, parts] = await Promise.all([predictMask(bitmap), personParts(bitmap)]);
     // Hair, a face with some skin, or plenty of skin, with clothes on: someone is wearing it, so keep only their
     // clothes (not their arms, face or hair). A little "skin" or "face" alone isn't enough: brown leather can look

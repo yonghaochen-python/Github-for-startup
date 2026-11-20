@@ -235,7 +235,7 @@ export function ClosetView({
     const updated = await (isCutout(item) ? keepItemBackground(item) : removeItemBackground(item)).catch(() => null);
     markWorking(item.id, false);
     if (updated) replaceItem(updated);
-    else setError(isCutout(item) ? "Couldn't bring back the original photo." : "Couldn't find a clear piece to cut out in this photo, so it stays as it is.");
+    else setError(isCutout(item) ? "Couldn't bring back the original photo." : "Couldn't cut this piece out cleanly (something covers part of it, like arms), so the photo stays. Enhance with AI can redraw it on its own.");
   }
 
   function clearFilters() {
