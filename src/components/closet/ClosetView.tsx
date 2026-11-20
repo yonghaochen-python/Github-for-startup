@@ -13,7 +13,7 @@ import { useToast } from "@/components/Toast";
 import { InlineLoading } from "@/components/InlineLoading";
 import { CheckIcon, PlusIcon, SparkleIcon } from "@/components/Icons";
 import { EmptyState, ErrorNote, btnPrimary, btnSecondary, btnText } from "@/components/ui";
-import { keepItemBackground, removeBackgroundsAfterAdding, removeItemBackground } from "@/lib/cutoutClient";
+import { keepItemBackground, removeBackgroundsAfterAdding, removeItemBackground, wornPhotoIds } from "@/lib/cutoutClient";
 import { warmUpCutout } from "@/lib/cutout";
 import { DRIFT_WARNING, keepEnhancement, previewEnhancement, showPicture, type EnhancePreview } from "@/lib/enhanceClient";
 import { ShelfRow } from "@/components/ShelfRow";
@@ -204,10 +204,17 @@ export function ClosetView({
       return next;
     });
 
+  // Pieces photographed on someone (this device remembers): their window suggests Enhance with AI.
+  const [wornPhotos, setWornPhotos] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only storage, read after the first render
+    setWornPhotos(wornPhotoIds());
+  }, []);
+
   /** New pieces: their backgrounds are removed one by one (if the person chose that), while the closet is shown. */
   async function cleanUpNew(added: ClothingItem[]) {
     added.forEach((i) => markWorking(i.id, true));
-    await removeBackgroundsAfterAdding(added, replaceItem);
+    await removeBackgroundsAfterAdding(added, replaceItem, (item) => setWornPhotos((prev) => new Set(prev).add(item.id)));
     added.forEach((i) => markWorking(i.id, false));
   }
 
@@ -685,6 +692,7 @@ export function ClosetView({
           onToggleBackground={() => toggleBackground(viewing)}
           onItemChange={replaceItem}
           worn={wornIds.has(viewing.id)}
+          wornPhoto={wornPhotos.has(viewing.id)}
           onWear={() => {
             onWear(viewing);
             setViewingId(null);
@@ -709,6 +717,7 @@ function ItemDetail({
   onToggleBackground,
   onItemChange,
   worn,
+  wornPhoto,
   onWear,
 }: {
   item: ClothingItem;
@@ -724,6 +733,8 @@ function ItemDetail({
   onItemChange: (item: ClothingItem) => void;
   /** It's on the mirror now. */
   worn: boolean;
+  /** The photo shows someone wearing it (so Enhance with AI is suggested: it remakes the piece on its own). */
+  wornPhoto?: boolean;
   /** Puts it on the mirror (or takes it off). */
   onWear: () => void;
 }) {
@@ -892,6 +903,11 @@ function ItemDetail({
                 >
                   <SparkleIcon className="h-[18px] w-[18px]" />
                 </button>
+              )}
+              {wornPhoto && !item.enhancedUrl && !outOfEnhancements && enhancing === null && (
+                <p className="absolute inset-x-3 bottom-[60px] mx-auto w-fit max-w-[90%] rounded-[12px] bg-white/95 px-3 py-1.5 text-center text-[12px] text-[#121821] shadow-[0_4px_14px_rgba(18,24,33,0.12)]">
+                  Someone&apos;s wearing this. <b>Enhance with AI</b> remakes it on its own.
+                </p>
               )}
               <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 flex-wrap justify-center gap-2">
                 {/* Remove background / Keep background: the original photo is always kept. Changes apply to the piece's own picture. */}

@@ -214,6 +214,37 @@ async function withoutPerson(bitmap: ImageBitmap): Promise<Blob | null | undefin
   }
 }
 
+/**
+ * Whether the photo shows someone wearing the piece (hair, a face with some skin, or plenty of skin), by the same
+ * model and rules as the cut-out. False when the model can't run here.
+ */
+export async function showsPerson(image: Blob): Promise<boolean> {
+  const bitmap = await createImageBitmap(image);
+  let result;
+  try {
+    const segmenter = await loadSegmenter();
+    result = segmenter.segment(bitmap);
+    const masks = result.confidenceMasks;
+    if (!masks || masks.length < 6) return false;
+    const [, hair, body, face] = masks.map((m) => m.getAsFloat32Array());
+    const n = hair.length;
+    let hairs = 0;
+    let faces = 0;
+    let skins = 0;
+    for (let i = 0; i < n; i++) {
+      if (hair[i] > 0.5) hairs++;
+      if (face[i] > 0.5) faces++;
+      if (body[i] > 0.5) skins++;
+    }
+    return hairs / n > 0.003 || (faces / n > 0.003 && skins / n > 0.01) || skins / n > 0.08;
+  } catch {
+    return false;
+  } finally {
+    result?.close();
+    bitmap.close();
+  }
+}
+
 /** Whether a good share of the picture is already see-through (it's a cut-out already). */
 function alreadyCut(bitmap: ImageBitmap): boolean {
   const side = 96;
