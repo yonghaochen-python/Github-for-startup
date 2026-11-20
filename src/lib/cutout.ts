@@ -176,8 +176,10 @@ async function withoutPerson(bitmap: ImageBitmap): Promise<Blob | null | undefin
       if (cloth[i] > 0.5) clothes++;
       if (other[i] > 0.5) others++;
     }
-    // Someone is in it: hair, or a face with some skin, or plenty of skin. (A little "skin" alone can be brown leather.)
-    const person = hairs / n > 0.003 || (faces / n > 0.003 && skins / n > 0.01) || skins / n > 0.08;
+    // Someone is in it: hair, or a face with some skin, or plenty of skin; or some skin around a piece that is mostly
+    // clothes (a model's waist above jeans, toes below them). A little "skin" with little clothing can be brown leather.
+    const person =
+      hairs / n > 0.003 || (faces / n > 0.003 && skins / n > 0.01) || skins / n > 0.08 || (skins / n > 0.01 && clothes / n > 0.3);
     if (!person) return undefined;
     // Worn clothes, or (with hardly any clothes) the accessory they're showing, like sunglasses on a head.
     const accessory = clothes / n < 0.03 && others / n > 0.002;

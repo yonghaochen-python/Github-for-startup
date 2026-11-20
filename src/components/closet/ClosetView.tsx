@@ -890,7 +890,7 @@ function ItemDetail({
                   <SparkleIcon className="h-[18px] w-[18px]" />
                 </button>
               )}
-              <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 flex-wrap justify-center gap-2">
+              <div className="absolute bottom-2 right-2 flex flex-col items-end gap-1.5">
                 {/* Remove background / Keep background: the original photo is always kept. Changes apply to the piece's own picture. */}
                 {/* Both, side by side: Remove background (free, on the device: the background and anyone wearing the piece
                     are taken out) and Enhance with AI (the AI remakes the piece on its own). */}
@@ -898,7 +898,7 @@ function ItemDetail({
                   <button
                     onClick={onToggleBackground}
                     disabled={backgroundWorking || enhancing !== null}
-                    className="whitespace-nowrap rounded-full bg-white/95 px-4 py-2 text-[12px] font-semibold text-[#121821] shadow-[0_4px_14px_rgba(18,24,33,0.12)] disabled:opacity-70"
+                    className="whitespace-nowrap rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-[#121821] shadow-[0_4px_14px_rgba(18,24,33,0.12)] disabled:opacity-70"
                   >
                     {backgroundWorking ? (cut ? "Restoring…" : "Removing background…") : cut ? "Keep background" : "Remove background"}
                   </button>
@@ -909,7 +909,7 @@ function ItemDetail({
                   <button
                     onClick={() => enhance("flat")}
                     disabled={enhancing !== null || backgroundWorking}
-                    className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#121821] px-4 py-2 text-[12px] font-semibold text-white shadow-[0_4px_14px_rgba(18,24,33,0.18)] disabled:opacity-70"
+                    className="flex items-center gap-1 whitespace-nowrap rounded-full bg-[#121821] px-3 py-1.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(18,24,33,0.18)] disabled:opacity-70"
                   >
                     <SparkleIcon className="h-3.5 w-3.5" /> {enhancing !== null && enhancing !== "saving" && enhancing !== "switching" ? "Enhancing… about a minute" : typeof enhanceLeft === "number" && enhanceLeft <= 5 ? `Enhance with AI · ${enhanceLeft} left` : "Enhance with AI"}
                   </button>
