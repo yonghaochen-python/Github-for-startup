@@ -13,7 +13,7 @@ import { useToast } from "@/components/Toast";
 import { InlineLoading } from "@/components/InlineLoading";
 import { CheckIcon, PlusIcon, SparkleIcon } from "@/components/Icons";
 import { EmptyState, ErrorNote, btnPrimary, btnSecondary, btnText } from "@/components/ui";
-import { keepItemBackground, removeBackgroundsAfterAdding, removeItemBackground } from "@/lib/cutoutClient";
+import { keepItemBackground, removeBackgroundPreferred, removeBackgroundsAfterAdding, removeItemBackground } from "@/lib/cutoutClient";
 import { warmUpCutout } from "@/lib/cutout";
 import { DRIFT_WARNING, keepEnhancement, previewEnhancement, showPicture, type EnhancePreview } from "@/lib/enhanceClient";
 import { ShelfRow } from "@/components/ShelfRow";
@@ -204,11 +204,44 @@ export function ClosetView({
       return next;
     });
 
-  /** New pieces: their backgrounds are removed one by one (if the person chose that), while the closet is shown. */
+  // New pieces being remade by Enhance with AI (their tiles say so).
+  const [enhancingNew, setEnhancingNew] = useState<Set<string>>(new Set());
+
+  /**
+   * New pieces, while the closet is shown: first their backgrounds are removed (free, on the device), then each is
+   * remade by Enhance with AI, laid flat like a brand's product photo, and that picture is shown (the original stays:
+   * the ✦ on the piece switches back). Within the monthly enhancements; when they're used up, or the AI turns a photo
+   * down, or its colors drift too far from the real piece, the free cut-out stays. Off if the person turned off
+   * background removal for new pieces.
+   */
   async function cleanUpNew(added: ClothingItem[]) {
+    if (!removeBackgroundPreferred()) return;
+    const latest = new Map(added.map((i) => [i.id, i]));
     added.forEach((i) => markWorking(i.id, true));
-    await removeBackgroundsAfterAdding(added, replaceItem);
+    await removeBackgroundsAfterAdding(added, (updated) => {
+      latest.set(updated.id, updated);
+      replaceItem(updated);
+    });
     added.forEach((i) => markWorking(i.id, false));
+    for (const item of latest.values()) {
+      setEnhancingNew((prev) => new Set(prev).add(item.id));
+      try {
+        const made = await previewEnhancement(item, "flat");
+        // Practice mode (nothing sent, the picture is unchanged) and colors far off the real piece: not kept.
+        if (!made.practice && (made.drift === null || made.drift <= DRIFT_WARNING)) replaceItem(await keepEnhancement(item, made.png));
+        URL.revokeObjectURL(made.url);
+      } catch (err) {
+        // Used up for this month: the rest keep their free cut-outs too.
+        if ((err as { code?: string }).code === "limit") break;
+      } finally {
+        setEnhancingNew((prev) => {
+          const next = new Set(prev);
+          next.delete(item.id);
+          return next;
+        });
+      }
+    }
+    setEnhancingNew(new Set());
   }
 
   // Pieces removed but still in their Undo time: deleted for real when it runs out, or right away if the page is left.
@@ -628,9 +661,9 @@ export function ClosetView({
                                       cut ? "object-contain drop-shadow-[0_6px_10px_rgba(18,24,33,0.14)]" : "object-cover"
                                     }`}
                                   />
-                                  {working.has(item.id) && (
+                                  {(working.has(item.id) || enhancingNew.has(item.id)) && (
                                     <span className="absolute inset-x-0 bottom-1 mx-auto w-fit rounded-full bg-white/90 px-2 py-0.5 text-[9.5px] font-semibold text-[#121821]">
-                                      Removing background…
+                                      {working.has(item.id) ? "Removing background…" : "Enhancing…"}
                                     </span>
                                   )}
                                 </span>
