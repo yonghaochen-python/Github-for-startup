@@ -3,6 +3,7 @@ import { trackOncePerHour } from "@/lib/analytics";
 import { asResponse, requireUser } from "@/lib/auth";
 import { requestIdFrom } from "@/lib/credits";
 import { isStudioModule } from "@/lib/studioModules";
+import { cleanColorMeasure } from "@/lib/colorMeasureTypes";
 import { ReportError, deleteReport, generateReport, moduleReports, updateStyleLook } from "@/lib/studioReports";
 
 const noStore = { "cache-control": "no-store" };
@@ -35,10 +36,11 @@ export async function GET(request: Request, ctx: Ctx) {
 export async function POST(request: Request, ctx: Ctx) {
   const { user, module, res } = await setUp(request, ctx);
   if (!user) return res;
-  const body = ((await request.json().catch(() => ({}))) ?? {}) as { requestId?: unknown };
+  const body = ((await request.json().catch(() => ({}))) ?? {}) as { requestId?: unknown; measured?: unknown };
   try {
     // Kept running after the response too, so leaving the page doesn't lose a report that's being made.
-    const job = generateReport(user, module, requestIdFrom(body.requestId));
+    // The colors measured on the device only guide the AI; they're checked and dropped when they don't make sense.
+    const job = generateReport(user, module, requestIdFrom(body.requestId), cleanColorMeasure(body.measured));
     after(job.catch(() => {}));
     const report = await job;
     return NextResponse.json({ report }, { headers: noStore });

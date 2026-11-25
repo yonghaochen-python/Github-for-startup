@@ -9,7 +9,7 @@ import { SelfieCamera } from "@/components/studio/SelfieCamera";
 import { cropPortrait } from "@/lib/portraitCheck";
 import { portraitReadiness, type PortraitInfo } from "@/lib/studioModules";
 
-export const PHOTO_TIPS = ["Head and shoulders, facing the camera", "Daylight, like near a window", "No filters, hair out of your face"];
+export const PHOTO_TIPS = ["Head and shoulders, facing the camera", "Daylight, facing a window (no lamps)", "No filters or makeup, hair off your face", "A white or plain top"];
 
 /**
  * Adding or changing the AI Stylist portrait, with whether it's good enough and what to change if not. Used on the

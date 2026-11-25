@@ -7,6 +7,7 @@ import { HAIR_DIMENSIONS, HAIR_FAMILIES, type HairDimension, type HairExtra, typ
 import { JEWELRY, type Jewelry, type JewelryRating, type StyleExtra } from "@/lib/studioStyle";
 import { LOOK_PROPERTIES, LOOK_RULES, cleanLook, inventoryOf, practiceLook, type StyledLook, type StyledPiece } from "@/lib/closetLook";
 import type { ClothingItem } from "@/generated/prisma/client";
+import { describeMeasure, type ColorMeasure } from "@/lib/colorMeasureTypes";
 
 /**
  * The real Studio analyses: one AI call per module, reading the person's portrait and returning a structured report.
@@ -48,10 +49,25 @@ const seasonRef = {
   additionalProperties: false,
 };
 
+const closetPickSchema = {
+  type: "object",
+  properties: { id: { type: "string" }, note: { type: "string", description: "A few words: why, in terms of their coloring" } },
+  required: ["id", "note"],
+  additionalProperties: false,
+};
+
 const COLOR_SCHEMA = {
   type: "object",
   properties: {
-    photoUsable: { type: "boolean", description: "False if no face is clearly visible" },
+    lightingRead: {
+      type: "string",
+      description: "First: what the light in the photo is doing (its color and direction, filters, makeup) and how you allowed for it",
+    },
+    observations: {
+      type: "string",
+      description: "Then, before choosing anything: the skin (surface and undertone), hair and eyes as they really are, their depth, softness and contrast",
+    },
+    photoUsable: { type: "boolean", description: "False if no face is clearly visible, or the light is too colored to read their coloring" },
     photoIssue: { type: "string", description: "When not usable: what to change, kindly (else empty)" },
     seasons: {
       type: "array",
@@ -86,10 +102,18 @@ const COLOR_SCHEMA = {
     accents: { type: "array", items: swatchSchema, description: "4 accent colors" },
     lessHarmonious: { type: "array", items: swatchSchema, description: "4 colors that may create less harmony near the face" },
     howToWear: { type: "string", description: "Two sentences of practical advice: where to place colors, combining them" },
+    closetBest: { type: "array", items: closetPickSchema, description: "Up to 6 pieces from their closet in their best colors, best first (empty if none)" },
+    closetNearFace: {
+      type: "array",
+      items: closetPickSchema,
+      description: "Up to 4 pieces from their closet whose color is less flattering near the face (wear them away from the face, e.g. as bottoms or shoes); empty if none",
+    },
     confidence: { type: "string", enum: ["high", "medium", "low"] },
     limits: { type: "string", description: "What may have affected the reading (lighting, filters, makeup, hair dye), or empty" },
   },
   required: [
+    "lightingRead",
+    "observations",
     "photoUsable",
     "photoIssue",
     "seasons",
@@ -106,6 +130,8 @@ const COLOR_SCHEMA = {
     "accents",
     "lessHarmonious",
     "howToWear",
+    "closetBest",
+    "closetNearFace",
     "confidence",
     "limits",
   ],
@@ -113,6 +139,8 @@ const COLOR_SCHEMA = {
 };
 
 type ColorAnswer = {
+  lightingRead: string;
+  observations: string;
   photoUsable: boolean;
   photoIssue: string;
   seasons: { season: Season; score: number; note: string }[];
@@ -129,6 +157,8 @@ type ColorAnswer = {
   accents: NotedSwatch[];
   lessHarmonious: NotedSwatch[];
   howToWear: string;
+  closetBest: { id: string; note: string }[];
+  closetNearFace: { id: string; note: string }[];
   confidence: "high" | "medium" | "low";
   limits: string;
 };
@@ -140,7 +170,15 @@ const clean = (list: NotedSwatch[], max: number) =>
     .map((s) => ({ name: s.name.slice(0, 40), hex: s.hex.toUpperCase(), note: s.note?.slice(0, 120) ?? "" }));
 
 /** The report as pages show it, from the AI's answer (or the practice answer). */
-function colorReport(a: ColorAnswer): StudioReportData {
+function colorReport(a: ColorAnswer, closet: ClothingItem[] = []): StudioReportData {
+  const byId = new Map(closet.map((item) => [item.id, item]));
+  const picks = (list: { id: string; note: string }[], max: number, skip: Set<string>) =>
+    [...new Map(list.filter((p) => byId.has(p.id) && !skip.has(p.id)).map((p) => [p.id, p])).values()].slice(0, max).map((p) => {
+      const item = byId.get(p.id)!;
+      return { id: item.id, imageUrl: item.imageUrl, name: item.description.slice(0, 80), note: p.note.slice(0, 120) };
+    });
+  const best = picks(a.closetBest ?? [], 6, new Set());
+  const nearFace = picks(a.closetNearFace ?? [], 4, new Set(best.map((p) => p.id)));
   // Every season once, in order, scores kept between 0 and 100.
   const seasons = SEASONS.map((season) => {
     const found = a.seasons.find((s) => s.season === season);
@@ -153,6 +191,8 @@ function colorReport(a: ColorAnswer): StudioReportData {
     characteristics: a.characteristics,
     explanation: a.explanation,
     groups: { clothing: clean(a.clothing, 10), neutrals: clean(a.neutrals, 6), accents: clean(a.accents, 6), lessHarmonious: clean(a.lessHarmonious, 6) },
+    ...(best.length || nearFace.length ? { closet: { best, nearFace } } : {}),
+    ...(a.lightingRead ? { lighting: a.lightingRead.slice(0, 400) } : {}),
   };
   return {
     headline: a.headline.slice(0, 80),
@@ -170,6 +210,10 @@ function colorReport(a: ColorAnswer): StudioReportData {
 }
 
 const PRACTICE_COLOR: ColorAnswer = {
+  lightingRead: "Practice: no photo was read.",
+  observations: "Practice: no photo was read.",
+  closetBest: [],
+  closetNearFace: [],
   photoUsable: true,
   photoIssue: "",
   seasons: [
@@ -220,10 +264,11 @@ const PRACTICE_COLOR: ColorAnswer = {
 };
 
 /** Seasonal Color Analysis of the portrait. */
-export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: string }): Promise<Analysis> {
+export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: string }, measure: ColorMeasure | null, closet: ClothingItem[]): Promise<Analysis> {
   if (inPracticeMode()) {
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    return { data: colorReport(PRACTICE_COLOR), practice: true };
+    const sample = closet.slice(0, 2).map((item) => ({ id: item.id, note: "Practice: a piece in your best colors." }));
+    return { data: colorReport({ ...PRACTICE_COLOR, closetBest: sample }, closet), practice: true };
   }
 
   const message = await anthropic.messages.create({
@@ -243,10 +288,36 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
             text: [
               RESPECT,
               "",
-              "Make a personal seasonal color analysis from this portrait. Score all four seasons (Spring, Summer, Autumn,",
-              "Winter) for harmony, choose the primary season and subtype and a secondary one only if it genuinely fits,",
-              "describe their undertone, value, chroma and contrast, and build their palette with real, specific color",
-              "names and accurate HEX codes. Keywords describe the palette's aesthetic, never the person's character.",
+              "Make a personal seasonal color analysis from this portrait, the way a careful professional analyst would.",
+              "",
+              "Work in this order, writing each step down before the next:",
+              "1. The light (lightingRead). Photos lie about color: warm lamps make almost anyone look like an Autumn, shade",
+              "   and screens push towards Summer or Winter, filters and beauty modes flatten everything. Judge the light's",
+              "   color from neutral references (the whites of the eyes, teeth, any white or gray clothing or wall) and from",
+              "   the measurements below, and read their coloring as it would look in daylight.",
+              "2. Their coloring (observations). Undertone: look past surface redness or tan to the base (golden/peachy =",
+              "   warm, pink/rosy/blue = cool, both or neither = neutral, greenish-gold = olive). Value: how light or deep",
+              "   skin, hair and eyes are together. Chroma: clear and bright vs soft and muted (muted eyes and ashy or",
+              "   mixed hair point to soft). Contrast: the lightness difference between skin, hair and eyes. Hair dye,",
+              "   makeup and tans aren't natural coloring: note them and lean on the eyes and skin.",
+              "3. Only then score the four seasons and choose the primary season and subtype (a secondary one only if it",
+              "   truly fits). Every choice must follow from steps 1–2: Spring warm+clear+light-to-medium, Summer",
+              "   cool+soft+light-to-medium, Autumn warm+soft+medium-to-deep, Winter cool+clear+high contrast.",
+              "4. Build their palette with real, specific color names and accurate HEX codes that match the subtype's",
+              "   temperature, depth and softness (not generic lists). Keywords describe the palette, never the person.",
+              "5. From their closet (below), pick the pieces whose colors are in their best colors, and those less",
+              "   flattering near the face, using only ids from the list.",
+              "",
+              "If the light is so colored or dim that their real coloring can't be read with reasonable confidence, set",
+              "photoUsable to false and ask kindly for a photo in daylight facing a window, without filters. When it's",
+              "readable but imperfect, go ahead, lower the confidence and say what to retake in the limits. Eyes hidden",
+              "by sunglasses or closed: confidence at most medium, and ask in the limits for a photo without them.",
+              "",
+              measure
+                ? `Measured on their device from the photo's real pixels (MediaPipe face landmarks; colors corrected for the light using the eye whites when possible). Use these as strong evidence for the actual colors, alongside what you see:\n${describeMeasure(measure)}\nCIELAB hue angle of skin is a hint for undertone: around 40–52° leans pink/rosy (cool), around 52–60° neutral-peach, above 60° golden or olive (warm). A strong hair-to-skin lightness gap means high contrast.`
+                : "No device measurements were available: rely on the photo, and be extra careful about the light.",
+              "",
+              closet.length ? `Their closet, as JSON:\n${JSON.stringify(inventoryOf(closet))}` : "Their closet is empty: return empty closet lists.",
             ].join("\n"),
           },
         ],
@@ -257,7 +328,7 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
   const answer = JSON.parse(firstText(message)) as ColorAnswer;
   if (!answer.photoUsable) throw new PortraitUnusableError(answer.photoIssue || "Your face isn't clear enough in this portrait. Try a front-facing photo in daylight.");
   const { input_tokens, output_tokens } = message.usage;
-  return { data: colorReport(answer), practice: false, inputTokens: input_tokens, outputTokens: output_tokens, costMicros: costMicros(input_tokens, output_tokens) };
+  return { data: colorReport(answer, closet), practice: false, inputTokens: input_tokens, outputTokens: output_tokens, costMicros: costMicros(input_tokens, output_tokens) };
 }
 
 /* ---------- Personal Style Guide ---------- */
@@ -428,7 +499,7 @@ const PRACTICE_STYLE: StyleAnswer = {
 };
 
 /** Personal Style Guide of the portrait, with a look from the person's closet when they have one. */
-export async function analyzeStyle(portrait: { bytes: Uint8Array; mediaType: string }, closet: ClothingItem[]): Promise<Analysis> {
+export async function analyzeStyle(portrait: { bytes: Uint8Array; mediaType: string }, closet: ClothingItem[], notes = ""): Promise<Analysis> {
   if (inPracticeMode()) {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     return { data: styleReport(PRACTICE_STYLE, closet.length >= 2 ? practiceLook(closet, null) : null), practice: true };
@@ -450,6 +521,7 @@ export async function analyzeStyle(portrait: { bytes: Uint8Array; mediaType: str
             type: "text",
             text: [
               RESPECT,
+              ...(notes ? ["", notes] : []),
               "Never assume personality traits from appearance. Base style directions on their visible coloring, how they",
               "are styled in the photo, and the clothes they already own (their closet shows their preferences).",
               "",
@@ -649,7 +721,7 @@ const PRACTICE_MAKEUP: MakeupAnswer = {
 };
 
 /** Personal Makeup Guide of the portrait. */
-export async function analyzeMakeup(portrait: { bytes: Uint8Array; mediaType: string }): Promise<Analysis> {
+export async function analyzeMakeup(portrait: { bytes: Uint8Array; mediaType: string }, notes = ""): Promise<Analysis> {
   if (inPracticeMode()) {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     return { data: makeupReport(PRACTICE_MAKEUP), practice: true };
@@ -671,6 +743,7 @@ export async function analyzeMakeup(portrait: { bytes: Uint8Array; mediaType: st
             type: "text",
             text: [
               RESPECT,
+              ...(notes ? ["", notes] : []),
               "You are writing as a makeup artist. Describe features neutrally and never as something to correct, hide,",
               "slim or make smaller; makeup here is about enhancing and expressing, not changing anyone's natural look.",
               "",
@@ -821,7 +894,7 @@ const PRACTICE_HAIR: HairAnswer = {
 };
 
 /** Hair & Color Guide of the portrait. */
-export async function analyzeHair(portrait: { bytes: Uint8Array; mediaType: string }): Promise<Analysis> {
+export async function analyzeHair(portrait: { bytes: Uint8Array; mediaType: string }, notes = ""): Promise<Analysis> {
   if (inPracticeMode()) {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     return { data: hairReport(PRACTICE_HAIR), practice: true };
@@ -843,6 +916,7 @@ export async function analyzeHair(portrait: { bytes: Uint8Array; mediaType: stri
             type: "text",
             text: [
               RESPECT,
+              ...(notes ? ["", notes] : []),
               "You are writing as a hairstylist and colorist. Talk about framing, balance, movement and impression; never",
               "label a natural facial characteristic as a flaw, and never aim to make a face look smaller or slimmer.",
               "",

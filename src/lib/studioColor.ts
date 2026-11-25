@@ -69,6 +69,12 @@ export type ColorExtra = {
   characteristics: { undertone: string; value: string; chroma: string; contrast: string };
   explanation: string;
   groups: { clothing: NotedSwatch[]; neutrals: NotedSwatch[]; accents: NotedSwatch[]; lessHarmonious: NotedSwatch[] };
+  /** Pieces from their closet in their best colors, and those to keep away from the face (when they have pieces). */
+  closet?: { best: ClosetColorPick[]; nearFace: ClosetColorPick[] };
+  /** How the light in the photo was read and allowed for. */
+  lighting?: string;
 };
+
+export type ClosetColorPick = { id: string; imageUrl: string; name: string; note: string };
 
 export const isHex = (hex: string) => /^#[0-9a-f]{6}$/i.test(hex);

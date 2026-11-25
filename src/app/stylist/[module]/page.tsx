@@ -18,6 +18,7 @@ import { PortraitControls } from "@/components/studio/PortraitPanel";
 import { StyleReport } from "@/components/studio/StyleReport";
 import type { StyledPiece } from "@/lib/closetLook";
 import { drawReportCard } from "@/components/studio/reportCard";
+import type { ColorMeasure } from "@/lib/colorMeasureTypes";
 import { portraitUrl, useStudio } from "@/components/studio/useStudio";
 import { isStudioModule, portraitReadiness, studioModule, type ReportSummary, type StudioModule, type StudioReportData } from "@/lib/studioModules";
 
@@ -25,6 +26,22 @@ type Report = { id: string; data: StudioReportData; practice: boolean; createdAt
 type Loaded = { report: Report | null; history: ReportSummary[]; generating: boolean };
 
 const LOADING_STEPS = ["Looking at your portrait…", "Reading your coloring…", "Putting your report together…", "Almost there…"];
+/**
+ * The portrait's colors measured on this device (free; nothing is sent anywhere for it), so the analysis isn't fooled
+ * by the light. Without them (no face found, an old browser) the analysis reads the photo alone.
+ */
+async function measurePortrait(url: string | null): Promise<ColorMeasure | null> {
+  if (!url) return null;
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return null;
+    const { measureColors } = await import("@/lib/colorMeasure");
+    return await measureColors(await res.blob());
+  } catch {
+    return null;
+  }
+}
+
 const longDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
 
 function Swatch({ name, hex }: { name: string; hex: string }) {
@@ -179,10 +196,11 @@ export default function StudioModulePage() {
     setChangingPhoto(false);
     requestId.current ??= crypto.randomUUID();
     try {
+      const measured = await measurePortrait(picture);
       const res = await fetch(`/api/studio/reports/${id}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ requestId: requestId.current }),
+        body: JSON.stringify({ requestId: requestId.current, measured }),
       });
       const data = (await res.json().catch(() => ({}))) as { report?: Report; error?: string; code?: string };
       setPhotoProblem(data.code === "unusable");

@@ -19,7 +19,7 @@ const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 39
 
 let landmarkerPromise: Promise<FaceLandmarker> | null = null;
 
-function loadLandmarker(): Promise<FaceLandmarker> {
+export function loadFaceLandmarker(): Promise<FaceLandmarker> {
   landmarkerPromise ??= (async () => {
     const { FilesetResolver, FaceLandmarker } = await import("@mediapipe/tasks-vision");
     const files = await FilesetResolver.forVisionTasks(WASM_PATH);
@@ -34,13 +34,13 @@ function loadLandmarker(): Promise<FaceLandmarker> {
   return landmarkerPromise;
 }
 
-type Pt = { x: number; y: number };
+export type Pt = { x: number; y: number };
 
 /**
  * The face's landmarks in the picture's own pixels. In a full-length photo the face is small, so the top part of the
  * picture is searched enlarged when the whole picture finds nothing.
  */
-function findFace(landmarker: FaceLandmarker, img: ImageBitmap): Pt[] | null {
+export function findFace(landmarker: FaceLandmarker, img: ImageBitmap): Pt[] | null {
   const tries: [number, number][] = [
     [0, 1], // the whole picture
     [0, 0.45], // the top part, enlarged
@@ -83,7 +83,7 @@ function similarity(from: Pt[], to: Pt[]) {
 }
 
 export async function keepFace(original: Blob, result: Blob): Promise<Blob | null> {
-  const [landmarker, orig, res] = await Promise.all([loadLandmarker(), createImageBitmap(original), createImageBitmap(result)]);
+  const [landmarker, orig, res] = await Promise.all([loadFaceLandmarker(), createImageBitmap(original), createImageBitmap(result)]);
   try {
     const from = findFace(landmarker, orig);
     const to = findFace(landmarker, res);

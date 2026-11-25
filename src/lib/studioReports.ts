@@ -5,6 +5,7 @@ import { PortraitUnusableError, analyzeColor, analyzeHair, analyzeMakeup, analyz
 import type { StyledLook, StyledPiece } from "@/lib/closetLook";
 import { topPicks } from "@/lib/studioPicks";
 import { buildStyleProfile, type StyleProfile } from "@/lib/styleProfile";
+import { describeMeasure, type ColorMeasure } from "@/lib/colorMeasureTypes";
 import { portraitReadiness, type ReportSummary, type StudioModuleId, type StudioReportData } from "@/lib/studioModules";
 
 /**
@@ -105,7 +106,12 @@ export async function moduleReports(userId: string, module: StudioModuleId, id?:
 }
 
 /** Makes a new report for one module. A repeat of the same request returns the same report instead of a new one. */
-export async function generateReport(account: { id: string; role: string }, module: StudioModuleId, requestId: string): Promise<StoredReport> {
+export async function generateReport(
+  account: { id: string; role: string },
+  module: StudioModuleId,
+  requestId: string,
+  measure: ColorMeasure | null = null
+): Promise<StoredReport> {
   const userId = account.id;
   const repeat = await prisma.studioReport.findUnique({ where: { userId_requestId: { userId, requestId } } });
   if (repeat) {
@@ -137,7 +143,7 @@ export async function generateReport(account: { id: string; role: string }, modu
     // One photo credit for a real analysis, counted only when a real report comes back.
     // The trial covers one report of each type; any other report uses a photo credit, as always.
     const covered = await trialCoversReport(userId, module).catch(() => false);
-    const made = await withCredit(account, "photo", `studio-${requestId}`, () => makeReport(userId, module, portrait), (r) => !r.practice, {
+    const made = await withCredit(account, "photo", `studio-${requestId}`, () => makeReport(userId, module, portrait, measure), (r) => !r.practice, {
       trial: { kind: "report", note: module, allowed: covered },
     });
     const done = await prisma.studioReport.update({
@@ -180,12 +186,29 @@ export async function deleteReport(userId: string, id: string): Promise<boolean>
 }
 
 
-async function makeReport(userId: string, module: StudioModuleId, portrait: { bytes: Uint8Array; mediaType: string }): Promise<Analysis> {
-  if (module === "color") return analyzeColor(portrait);
-  if (module === "makeup") return analyzeMakeup(portrait);
-  if (module === "hair") return analyzeHair(portrait);
-  const closet = await prisma.clothingItem.findMany({ where: { userId }, orderBy: { createdAt: "desc" } });
-  return analyzeStyle(portrait, closet);
+async function makeReport(userId: string, module: StudioModuleId, portrait: { bytes: Uint8Array; mediaType: string }, measure: ColorMeasure | null): Promise<Analysis> {
+  const closet = module === "color" || module === "style" ? await prisma.clothingItem.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }) : [];
+  if (module === "color") return analyzeColor(portrait, measure, closet);
+  const notes = await coloringNotes(userId, measure);
+  if (module === "makeup") return analyzeMakeup(portrait, notes);
+  if (module === "hair") return analyzeHair(portrait, notes);
+  return analyzeStyle(portrait, closet, notes);
+}
+
+/**
+ * What the other analyses should know about the person's coloring, so every report agrees: their saved color
+ * analysis (when they have one) and the colors measured on their device for this photo.
+ */
+async function coloringNotes(userId: string, measure: ColorMeasure | null): Promise<string> {
+  const color = (await styleProfileFor(userId).catch(() => null))?.color ?? null;
+  const parts: string[] = [];
+  if (color) {
+    parts.push(
+      `Their color analysis is already made: ${color.season}${color.secondary ? ` (also ${color.secondary})` : ""}, ${color.undertone} undertone. Best colors: ${color.best.map((s) => s.name).join(", ")}. Neutrals: ${color.neutrals.map((s) => s.name).join(", ")}. Less flattering: ${color.avoid.map((s) => s.name).join(", ")}. Build on it so the reports agree; only depart from it when the photo clearly shows otherwise, and then say why.`
+    );
+  }
+  if (measure) parts.push(`Measured on their device from the photo's real pixels (corrected for the light when possible); use as evidence for their actual colors:\n${describeMeasure(measure)}`);
+  return parts.join("\n\n");
 }
 
 /**

@@ -1,9 +1,26 @@
 "use client";
 
 import { Checklist, Cover, Panel, Thumb, VerdictRow, Why, shortDay, useRecolored } from "@/components/studio/board";
-import { SEASON_INFO, type ColorExtra } from "@/lib/studioColor";
+import { SEASON_INFO, type ClosetColorPick, type ColorExtra } from "@/lib/studioColor";
 import type { StudioModule, StudioReportData } from "@/lib/studioModules";
 import { topPicks } from "@/lib/studioPicks";
+
+/** Pieces from the person's closet, whole (not cropped), with why (inside a VerdictRow's list). */
+function ClosetPieces({ list }: { list: ClosetColorPick[] }) {
+  return (
+    <>
+      {list.map((p) => (
+        <li key={p.id} className="min-w-0" title={p.note}>
+          <div className="aspect-square overflow-hidden rounded-[12px] bg-[#f4f6f8] p-1.5">
+            {/* eslint-disable-next-line @next/next/no-img-element -- the person's own closet piece */}
+            <img src={p.imageUrl} alt={p.name} className="h-full w-full object-contain" />
+          </div>
+          <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#4f5b66]">{p.note}</p>
+        </li>
+      ))}
+    </>
+  );
+}
 
 /** The Seasonal Color Analysis as a board: verdict, the four seasons at a glance, and ✓ / ○ / ✗ rows on your photo. */
 export function ColorReport({ module, data, portrait, createdAt }: { module: StudioModule; data: StudioReportData; portrait: string | null; createdAt: string }) {
@@ -94,8 +111,27 @@ export function ColorReport({ module, data, portrait, createdAt }: { module: Stu
         </Panel>
       </div>
 
+      {x.closet && (x.closet.best.length > 0 || x.closet.nearFace.length > 0) && (
+        <Panel module={module} title="From your closet">
+          <div className="flex flex-col gap-4">
+            {x.closet.best.length > 0 && (
+              <VerdictRow verdict="yes">
+                <ClosetPieces list={x.closet.best} />
+              </VerdictRow>
+            )}
+            {x.closet.nearFace.length > 0 && (
+              <VerdictRow verdict="no">
+                <ClosetPieces list={x.closet.nearFace} />
+              </VerdictRow>
+            )}
+          </div>
+          {x.closet.nearFace.length > 0 && <p className="mt-3 text-[11.5px] text-[#5d6874]">✗ pieces still work away from your face: as bottoms, shoes or bags.</p>}
+        </Panel>
+      )}
+
       <Panel module={module} title="In a nutshell">
         <Checklist module={module} items={[data.summary]} />
+        <Why text={x.lighting ?? ""} label="How the light in your photo was read" />
         <p className="mt-4 text-[11px] text-[#5d6874]">
           Confidence: {data.confidence}
           {data.limits ? ` · ${data.limits}` : ""} · A styling suggestion from one photo, not science.
