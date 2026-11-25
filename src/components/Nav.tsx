@@ -37,9 +37,10 @@ function sectionFor(pathname: string | null): Section | null {
   return null;
 }
 
-function Wordmark() {
+/** The Virm name: signed in it opens Studio (the mirror), signed out the first page. */
+function Wordmark({ signedIn }: { signedIn: boolean }) {
   return (
-    <Link href="/" className="group flex shrink-0 items-baseline gap-3 leading-none" aria-label="Virm: My Style">
+    <Link href={signedIn ? "/studio" : "/"} className="group flex shrink-0 items-baseline gap-3 leading-none" aria-label={signedIn ? "Virm: Studio" : "Virm"}>
       <span className="font-display text-[27px] tracking-[-1px] text-[#121821] md:text-[30px]">
         Vir<em className="font-normal">m</em>
       </span>
@@ -204,7 +205,7 @@ export function Nav() {
   return (
     <header className="site-nav sticky top-0 z-30 border-b border-black/[0.06] backdrop-blur-xl">
       <div className="mx-auto flex h-[48px] w-full max-w-[1440px] items-center gap-3 px-4 sm:px-8 md:h-[54px] lg:gap-6">
-        <Wordmark />
+        <Wordmark signedIn={Boolean(user)} />
 
         {user && (
           <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center justify-center gap-1 md:flex">

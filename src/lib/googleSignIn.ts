@@ -30,9 +30,9 @@ export const googleSignInOn = () => googleConfig() !== null;
 /** Where Google sends people back to: this site's own address (works on the live site and on this computer). */
 export const callbackUrl = (request: Request) => `${new URL(request.url).origin}/api/auth/google/callback`;
 
-/** Only this site's own pages (never another site, never "//elsewhere"). */
+/** Only this site's own pages (never another site, never "//elsewhere"); otherwise Studio, the first page after signing in. */
 export function safeNext(value: string | null | undefined): string {
-  return value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value.slice(0, 300) : "/";
+  return value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value.slice(0, 300) : "/studio";
 }
 
 const base64url = (bytes: Uint8Array) =>

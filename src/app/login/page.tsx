@@ -236,7 +236,7 @@ export default function LoginPage() {
               </div>
               {/* One tap, no password: Google says who it is (a friend's invite code comes along). */}
               <a
-                href={`/api/auth/google/start?${new URLSearchParams({ next: searchParams.get("next") ?? "/", ...(creating && inviteCode.trim() ? { invite: inviteCode.trim() } : {}) })}`}
+                href={`/api/auth/google/start?${new URLSearchParams({ next: searchParams.get("next") ?? "/studio", ...(creating && inviteCode.trim() ? { invite: inviteCode.trim() } : {}) })}`}
                 className="btn-tactile flex h-12 w-full items-center justify-center gap-3 rounded-full bg-white px-6 text-[14px] font-semibold text-[#121821] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.18)] hover:bg-[#f4f5f6]"
               >
                 <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden>

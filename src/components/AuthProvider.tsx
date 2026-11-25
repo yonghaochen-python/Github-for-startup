@@ -76,6 +76,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [sessionKey, setSessionKey] = useState(0);
   const justLoggedOut = useRef(false);
+  // Opening the site at its first page while signed in shows Studio; later taps on My Style still open My Style.
+  const openedAtHome = useRef(pathname === "/");
 
   const [checkCount, setCheckCount] = useState(0);
   useEffect(() => {
@@ -107,7 +109,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (message: string) => {
       const startedAt = Date.now();
       setStatus("loading");
-      router.replace("/");
+      // Signing in opens Studio, the mirror.
+      router.replace("/studio");
       fetchCurrentUser().then((u) => {
         afterMinDelay(startedAt, 1400, () => {
           if (u === "unavailable") return setStatus("unavailable");
@@ -146,8 +149,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (status === "signedOut" && !isPublicPath) router.replace(justLoggedOut.current ? "/" : "/login");
     if (status === "signedIn") {
       justLoggedOut.current = false;
-      if (pathname === "/login") router.replace("/");
+      if (pathname === "/login" || (pathname === "/" && openedAtHome.current)) router.replace("/studio");
     }
+    if (status !== "loading" && status !== "unavailable") openedAtHome.current = false;
   }, [status, isPublicPath, pathname, router]);
 
   const value = useMemo(
