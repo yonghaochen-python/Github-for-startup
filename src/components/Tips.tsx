@@ -12,7 +12,8 @@ import { useAuth } from "@/components/AuthProvider";
  * isn't on the page (e.g. no saved looks yet) is skipped.
  */
 
-export type Tip = { target: string; text: string };
+/** action: a button in the bubble that does the thing right away (e.g. "Add photo"); it ends this walkthrough. */
+export type Tip = { target: string; text: string; action?: { label: string; run: () => void } };
 
 const KEY_PREFIX = "virm-tips-seen:";
 
@@ -244,18 +245,39 @@ export function Tips({ id, tips, delay = 900, account = false }: { id: string; t
               {index + 1} / {steps.length}
             </span>
           )}
-          {!last && (
-            <button onClick={() => close("skip")} className="tip-skip ml-auto text-[12.5px] font-semibold underline-offset-4 hover:underline">
-              Skip
-            </button>
+          {step.action ? (
+            <>
+              <button onClick={() => close("skip")} className="tip-skip ml-auto text-[12.5px] font-semibold underline-offset-4 hover:underline">
+                Later
+              </button>
+              <button
+                onClick={() => {
+                  const run = step.action!.run;
+                  close("done");
+                  run();
+                }}
+                autoFocus
+                className="tip-next rounded-full px-4 py-1.5 text-[12.5px] font-semibold"
+              >
+                {step.action.label}
+              </button>
+            </>
+          ) : (
+            <>
+              {!last && (
+                <button onClick={() => close("skip")} className="tip-skip ml-auto text-[12.5px] font-semibold underline-offset-4 hover:underline">
+                  Skip
+                </button>
+              )}
+              <button
+                onClick={() => (last ? close("done") : setIndex(index + 1))}
+                autoFocus
+                className={`tip-next rounded-full px-4 py-1.5 text-[12.5px] font-semibold ${last ? "ml-auto" : ""}`}
+              >
+                {last ? "Got it" : "Next"}
+              </button>
+            </>
           )}
-          <button
-            onClick={() => (last ? close("done") : setIndex(index + 1))}
-            autoFocus
-            className={`tip-next rounded-full px-4 py-1.5 text-[12.5px] font-semibold ${last ? "ml-auto" : ""}`}
-          >
-            {last ? "Got it" : "Next"}
-          </button>
         </div>
       </div>
     </>,

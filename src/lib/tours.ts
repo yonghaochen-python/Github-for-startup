@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
  * the welcome steps), shown once per account, on any device. Finishing or skipping one ends it for good. "Show tips
  * again" in Profile brings them back for anyone. Kept as events, so no table is needed.
  */
-export const TOURS = ["studio", "studio-save-share", "stylist"] as const;
+export const TOURS = ["studio-photo", "studio-clothes", "studio", "studio-save-share", "stylist"] as const;
 export type TourId = (typeof TOURS)[number];
 export const isTour = (v: unknown): v is TourId => TOURS.includes(v as TourId);
 

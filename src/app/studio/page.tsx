@@ -204,6 +204,36 @@ export default function StudioPage() {
   // Phones: what shows under the mirror. Outfit = the picks and Try On; Closet = My Closet, right on the page.
   // Mirror mode: the mirror full screen with the stylist chat over it (no closet or outfit panels).
   const [mirrorMode, setMirrorMode] = useState(false);
+  // New accounts' first two steps in the mirror, each with a button that does it right away.
+  const photoTip: Tip[] = [
+    {
+      // The photo setup in the mirror, or (with no photo, showing outfits only) the "Add a photo" button.
+      target: '[data-tip="studio-addphoto"], [data-tip="studio-addphoto-button"]',
+      text: "First, a photo of you. Let's add one now ^-^",
+      action: {
+        label: "Add photo",
+        run: () => {
+          const choose = document.querySelector('[data-tip="studio-addphoto"] button[aria-label^="Choose a full-body photo"]') as HTMLButtonElement | null;
+          if (choose) choose.click();
+          else setAddingPhoto(true);
+        },
+      },
+    },
+  ];
+  const clothesTip: Tip[] = [
+    {
+      target: '[data-tip="studio-closet"], [data-tip="studio-mycloset"]',
+      text: "Now your clothes. Let's add one now ^-^",
+      action: {
+        label: "Add clothes",
+        run: () => {
+          setAddOnOpen(true);
+          if (window.matchMedia("(max-width: 767px)").matches) setPhonePanel("closet");
+          else setClosetOpen(true);
+        },
+      },
+    },
+  ];
   // Save and Share's walkthrough waits until the mirror's own has been seen.
   const studioTourPending = useTourPending("studio");
   const [phonePanel, setPhonePanel] = useState<"outfit" | "closet">(() => (searchParams.get("closet") === "1" && isPhone() ? "closet" : "outfit"));
@@ -989,7 +1019,14 @@ export default function StudioPage() {
       )}
       <PageShell className="max-w-[1440px]! pt-6 sm:pt-8">
         <h1 className="sr-only">Studio</h1>
-        <Tips id="studio" tips={STUDIO_TIPS} account />
+        {/* New accounts, once each: first a photo of them, then their clothes, then the mirror's tour. */}
+        {!hasPhoto ? (
+          <Tips id="studio-photo" account tips={photoTip} />
+        ) : closet && closet.length === 0 ? (
+          <Tips id="studio-clothes" account tips={clothesTip} />
+        ) : (
+          closet && <Tips id="studio" tips={STUDIO_TIPS} account />
+        )}
         {/* Save and Share only appear once there's a look, so their tips wait for it (shown once, like the others). */}
         {pieces.length > 0 && !trying && (picture || outfitOnly) && !studioTourPending && (
           <Tips id="studio-save-share" tips={SAVE_SHARE_TIPS} delay={1200} account />
@@ -1100,7 +1137,7 @@ export default function StudioPage() {
                 )}
               </div>
             ) : changingPhoto || !hasPhoto ? (
-              <div className="p-4 sm:p-6">
+              <div className="p-4 sm:p-6" data-tip="studio-addphoto">
                 <SavedPhotoSetup
                   onSaved={photoSaved}
                   onCancel={
@@ -1274,7 +1311,7 @@ export default function StudioPage() {
               {outfitOnly ? (
                 // No photo: the outfit is the result. Trying it on is there for anyone who changes their mind.
                 <div className="flex flex-col items-center gap-2">
-                  <button onClick={() => setAddingPhoto(true)} className={`${btnSecondary} min-h-[48px] w-full`}>
+                  <button onClick={() => setAddingPhoto(true)} data-tip="studio-addphoto-button" className={`${btnSecondary} min-h-[48px] w-full`}>
                     <MirrorIcon className="h-4 w-4" /> Add a photo to try it on
                   </button>
                   <p className="text-center text-[11.5px] text-[#5d6874]">Outfit ideas are free. A try-on on your photo uses 1 photo credit.</p>

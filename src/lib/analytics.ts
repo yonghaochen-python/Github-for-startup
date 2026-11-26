@@ -72,7 +72,7 @@ export type EventName =
   /** Onboarding: the welcome steps finished with Discover My Style, Explore My Wardrobe, or skipped. */
   | `onboarding_${"style" | "wardrobe" | "skip"}`
   /** First-time walkthroughs (lib/tours): one finished or skipped, or all brought back from Profile. */
-  | `tour_done_${"studio" | "studio-save-share" | "stylist"}`
+  | `tour_done_${"studio-photo" | "studio-clothes" | "studio" | "studio-save-share" | "stylist"}`
   | "tours_reset"
   | `visit_${"home" | "discover" | "shop" | "closet" | "studio" | "stylist" | "tryon" | "saved" | "profile" | "planner"}`;
 
