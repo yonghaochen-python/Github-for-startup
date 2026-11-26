@@ -6,6 +6,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { ArrowRightIcon, CameraIcon, CheckIcon, MirrorIcon } from "@/components/Icons";
 import { PageShell, surface } from "@/components/ui";
 import { BackToMyStyle } from "@/components/BackToMyStyle";
+import { ModuleVisual } from "@/components/studio/ModuleVisual";
 import { PortraitControls } from "@/components/studio/PortraitPanel";
 import { StyleProfileBoard } from "@/components/studio/StyleProfile";
 import { portraitUrl, useStudio } from "@/components/studio/useStudio";
@@ -125,7 +126,7 @@ export default function StylistPage() {
 
                 <section className="mt-6" aria-label="Analyses">
                   <h2 className="mb-3 font-display text-[26px] leading-tight text-[#121821]">Pick one to start</h2>
-                  <ul className="grid grid-cols-2 gap-3">
+                  <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
                     {ORDER.map((id) => {
                       const m = studioModule(id);
                       const status = statusOf(id);
@@ -144,10 +145,11 @@ export default function StylistPage() {
                         <li key={id}>
                           <Link
                             href={`/stylist/${id}${start ? "?start=1" : ""}`}
-                            className={`${surface} group flex h-full items-center gap-3 p-4 transition-transform hover:-translate-y-0.5`}
+                            className={`${surface} group flex h-full flex-col overflow-hidden transition-transform hover:-translate-y-0.5`}
                           >
-                            <span className="h-9 w-9 shrink-0 rounded-full" style={{ background: m.accent }} aria-hidden />
-                            <span className="min-w-0 flex-1">
+                            {/* A picture of what it is, on their own photo. */}
+                            <ModuleVisual module={m} portrait={picture} className="aspect-[16/10] w-full" />
+                            <span className="min-w-0 px-4 pb-3 pt-2.5">
                               <span className="block font-display text-[21px] leading-tight text-[#121821]">{LABEL[id]}</span>
                               <span
                                 className={`mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold ${
