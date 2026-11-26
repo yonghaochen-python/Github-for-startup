@@ -6,6 +6,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { ArrowRightIcon, ClosetIcon, SparkleIcon } from "@/components/Icons";
 import { SavedPhotoImage, SavedPhotoSetup } from "@/components/SavedPhoto";
 import { ErrorNote, PageShell } from "@/components/ui";
+import { SAMPLE_CLOSET } from "@/lib/sampleCloset";
 
 type Screen = "photo" | "paths" | "skip";
 
@@ -140,10 +141,11 @@ export default function WelcomePage() {
         )}
 
         {screen === "skip" && (
-          <section className="max-w-2xl">
-            <h1 className="font-display text-[34px] leading-[1] tracking-[-0.8px] text-[#121821] sm:text-[48px]">Look around first</h1>
-            <div className="mt-7 grid gap-4 sm:grid-cols-2">
-              <PathCard title="Sample clothes" disabled={busy} onClick={() => finish("skip", "/studio", true)} />
+          // In the middle of the screen: the title and its two choices.
+          <section className="mx-auto flex min-h-[60dvh] w-full max-w-md flex-col justify-center text-center">
+            <h1 className="font-display text-[36px] leading-[1] tracking-[-0.8px] text-[#121821] sm:text-[48px]">Start with wardrobe</h1>
+            <div className="mt-8 grid gap-4">
+              <PathCard title={`${SAMPLE_CLOSET.length} sample clothes`} disabled={busy} onClick={() => finish("skip", "/studio", true)} />
               <PathCard title="Empty closet" disabled={busy} onClick={() => finish("skip", "/studio")} />
             </div>
             {error && <ErrorNote message={error} />}
