@@ -81,9 +81,11 @@ export function drawMakeup(target: HTMLCanvasElement, prepared: MakeupCanvas, lo
     for (const id of CHEEKS) {
       const x = points[id].x * w;
       const y = points[id].y * h;
-      const r = faceWidth * 0.17;
+      const r = faceWidth * 0.15;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `${look.blush}66`);
+      // A soft wash, strongest on the apple of the cheek, never a painted circle.
+      g.addColorStop(0, `${look.blush}38`);
+      g.addColorStop(0.55, `${look.blush}1c`);
       g.addColorStop(1, `${look.blush}00`);
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -98,12 +100,41 @@ const hexRgb = (hex: string): [number, number, number] => {
   const n = parseInt(hex.replace("#", "").slice(0, 6), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
-const lumaOf = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+// sRGB ⇄ CIELAB (D65), so color can change while each spot keeps its own lightness.
+const lin = (v: number) => {
+  const c = v / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+const unlin = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.max(0, v) ** (1 / 2.4) - 0.055);
+const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+const fInv = (t: number) => (t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27));
+
+function toLab(r: number, g: number, b: number): [number, number, number] {
+  const [R, G, B] = [lin(r), lin(g), lin(b)];
+  const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047);
+  const y = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
+  const z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+function fromLab(L: number, a: number, b: number): [number, number, number] {
+  const fy = (L + 16) / 116;
+  const X = fInv(fy + a / 500) * 0.95047;
+  const Y = fInv(fy);
+  const Z = fInv(fy - b / 200) * 1.08883;
+  const clamp = (v: number) => Math.max(0, Math.min(255, v));
+  return [
+    clamp(unlin(3.2406 * X - 1.5372 * Y - 0.4986 * Z)),
+    clamp(unlin(-0.9689 * X + 1.8758 * Y + 0.0415 * Z)),
+    clamp(unlin(0.0557 * X - 0.204 * Y + 1.057 * Z)),
+  ];
+}
 
 /**
- * The lips in the chosen shade itself: each lip pixel takes the shade's color, made lighter or darker by how light
- * that spot of the real lip is (so shine, creases and shadow stay), blended in through a soft-edged mask. Laying the
- * color over the lips (multiplying) would mix it with their natural red: a plum would show as a dark red.
+ * The lips in the chosen shade, the way lipstick looks: the lips' own hue and colorfulness move to the shade's,
+ * their lightness moves only part of the way (so shine, creases and shadow stay exactly where they were), and the
+ * edges fade softly just inside the lip line. Nothing is painted flat.
  */
 function paintLips(ctx: CanvasRenderingContext2D, base: ImageData, points: NormalizedLandmark[], lip: string, faceWidth: number) {
   const w = base.width;
@@ -119,49 +150,60 @@ function paintLips(ctx: CanvasRenderingContext2D, base: ImageData, points: Norma
   const bh = y1 - y0;
   if (bw < 2 || bh < 2) return;
 
-  // The lip shape (mouth opening left out), softened at the edges.
+  // The lip shape (mouth opening left out), softened; only its inner part counts fully, so nothing spills past the lips.
   const mask = document.createElement("canvas");
   mask.width = bw;
   mask.height = bh;
   const m = mask.getContext("2d", { willReadFrequently: true })!;
   m.translate(-x0, -y0);
-  m.filter = `blur(${Math.max(1, faceWidth * 0.006)}px)`;
+  m.filter = `blur(${Math.max(1, faceWidth * 0.008)}px)`;
   m.beginPath();
   path(m, points, OUTER_LIPS, w, h);
   path(m, points, INNER_LIPS, w, h);
   m.fillStyle = "#fff";
   m.fill("evenodd");
-  const alpha = m.getImageData(0, 0, bw, bh).data;
-
-  // How light the lips are on average, so each spot can be lighter or darker than that.
-  const src = base.data;
-  let sum = 0;
-  let count = 0;
-  for (let y = 0; y < bh; y++) {
-    for (let x = 0; x < bw; x++) {
-      const a = alpha[(y * bw + x) * 4 + 3];
-      if (a < 128) continue;
-      const i = ((y0 + y) * w + (x0 + x)) * 4;
-      sum += lumaOf(src[i], src[i + 1], src[i + 2]);
-      count++;
-    }
-  }
-  if (!count) return;
-  const mean = Math.max(1, sum / count);
-  const [r, g, b] = hexRgb(lip);
+  const maskData = m.getImageData(0, 0, bw, bh).data;
+  const weight = (k: number) => Math.max(0, Math.min(1, (maskData[k + 3] - 90) / 140));
 
   const out = ctx.getImageData(x0, y0, bw, bh);
   const d = out.data;
-  for (let y = 0; y < bh; y++) {
-    for (let x = 0; x < bw; x++) {
-      const k = (y * bw + x) * 4;
-      const a = (alpha[k + 3] / 255) * 0.85;
-      if (a <= 0) continue;
-      const shade = Math.max(0.55, Math.min(1.5, lumaOf(d[k], d[k + 1], d[k + 2]) / mean));
-      d[k] = d[k] * (1 - a) + Math.min(255, r * shade) * a;
-      d[k + 1] = d[k + 1] * (1 - a) + Math.min(255, g * shade) * a;
-      d[k + 2] = d[k + 2] * (1 - a) + Math.min(255, b * shade) * a;
+  // The lips' average color, measured where the mask is solid.
+  let n = 0;
+  let mL = 0;
+  let mA = 0;
+  let mB = 0;
+  const labs = new Float32Array(bw * bh * 3);
+  for (let p = 0, k = 0; p < bw * bh; p++, k += 4) {
+    const [L, A, B] = toLab(d[k], d[k + 1], d[k + 2]);
+    labs[p * 3] = L;
+    labs[p * 3 + 1] = A;
+    labs[p * 3 + 2] = B;
+    if (weight(k) > 0.9) {
+      n++;
+      mL += L;
+      mA += A;
+      mB += B;
     }
+  }
+  if (!n) return;
+  mL /= n;
+  mA /= n;
+  mB /= n;
+  const [tL, tA, tB] = toLab(...hexRgb(lip));
+
+  for (let p = 0, k = 0; p < bw * bh; p++, k += 4) {
+    const wgt = weight(k) * 0.9;
+    if (wgt <= 0) continue;
+    const L = labs[p * 3];
+    // Lightness: the lips' own light and shade, shifted part of the way towards the shade's lightness.
+    const nL = L + (tL - mL) * 0.6;
+    // Color: the shade's, with the lips' own small variations kept.
+    const nA = tA + (labs[p * 3 + 1] - mA) * 0.4;
+    const nB = tB + (labs[p * 3 + 2] - mB) * 0.4;
+    const [r, g, b] = fromLab(nL, nA, nB);
+    d[k] = d[k] * (1 - wgt) + r * wgt;
+    d[k + 1] = d[k + 1] * (1 - wgt) + g * wgt;
+    d[k + 2] = d[k + 2] * (1 - wgt) + b * wgt;
   }
   ctx.putImageData(out, x0, y0);
 }
