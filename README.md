@@ -61,18 +61,32 @@ What's yours, in one place. Nothing here uses AI or costs anything.
 ### AI Stylist — "Your Style, Decoded."
 A personal beauty and fashion consultation, made from a head-and-shoulders photo of you.
 
-**Your photo**
-- **Take a selfie** right on the page, **Upload** one, or **Use Studio photo** (zoomed to your face).
-- You see it first, and it's used only when you press **Use this photo**.
+**Step by step** **(not live yet)**
+- A small step bar shows where you are: **① Your photo · ② Your colors · ③ The rest**.
+- **Step 1: your photo, alone.** Until there's a good photo, the page shows only "Add a photo of your face": **Take a selfie**, **Upload** or **Use Studio photo** (zoomed to your face), with the photo tips. A photo that won't read well (too dark, too small, no clear face) says what to fix.
+- **Then one clear next step.** The photo shrinks to **✓ Photo ready · Change photo**, and the next analysis gets a **Start** button: colors first (the others build on them), then Style, Makeup and Hair.
+- **Start starts it.** It opens the analysis and begins right away; the AI Stylist page shows **Reading your colors… usually under a minute** while it's made.
+- After a new photo, the button reads **Update for my new photo**.
 
-**The four analyses** (each card shows a preview, a one-line description and its status: Not started, Analyzing…, Completed or From earlier photo)
-1. **Seasonal Color Analysis:** your season, undertone, the colors that suit you, and colors to go easy on.
-2. **Makeup Guide:** shades for lips, blush, eyes and brows, with a preview on your own photo.
-3. **Hair & Color Guide:** cuts, lengths, bangs and partings, with hair colors tried on your photo.
-4. **Personal Style Guide:** your style direction, jewelry, and a look from your own closet (swap or remove pieces, then **Try it on** in Studio).
+**Photo tips:** head and shoulders, facing the camera · daylight, facing a window (no lamps) · no filters or makeup, hair off your face · a white or plain top. No sunglasses.
+
+**The four analyses** (all listed below the next step, colors first; each shows Not started, Analyzing…, Completed or From earlier photo)
+1. **Seasonal Color Analysis:** your season, undertone, depth, softness and contrast; the colors that make your face look brighter and clearer, and colors to go easy on near your face.
+2. **Personal Style Guide:** your style direction, jewelry, and a look from your own closet (swap or remove pieces, then **Try it on** in Studio).
+3. **Makeup Guide:** shades for lips, blush, eyes and brows, with **Try your shades** on your own photo.
+4. **Hair & Color Guide:** cuts, lengths, bangs and partings, with hair colors tried on your photo.
+
+**How the color reading works** **(not live yet)**
+- **Measured on your device, free.** Your skin, hair, eyes and lips are measured from the photo's real pixels (face landmarks; the photo isn't sent anywhere for this).
+- **Corrected for the light.** The whites of your eyes show the light's color (a warm lamp, cool shade), and every color is corrected for it. Sunglasses or closed eyes are noticed: no correction then, and the report asks for a photo without them.
+- **The AI goes step by step:** first the light, then your undertone, depth, softness and contrast, and only then the season. Your best colors must make your face look brighter and clearer, never dull; it doesn't default to muted, earthy palettes. When the light can't be trusted, it asks for a daylight photo instead of guessing.
+- **From your closet:** ✓ your pieces in your best colors, and ✗ ones to keep away from your face (they still work as bottoms, shoes or bags).
+- **The reports agree:** Style, Makeup and Hair build on your saved color analysis and the measured colors.
+- "How the light in your photo was read" is in each color report.
 
 **Each report**
 - **Before / after slider** on your own photo (made on your device, free).
+- **Try your shades** (Makeup): lips take the shade's color while keeping their own shine and creases, and blush is a soft wash, so it looks like real makeup **(not live yet)**.
 - Color swatches, **Download** and **Share** as a picture, and optional feedback: Helpful · Not accurate · Not my style · Colors don't look right · Suggestions aren't practical.
 - Saved, so opening, downloading and sharing it again is free.
 
@@ -81,8 +95,8 @@ A personal beauty and fashion consultation, made from a head-and-shoulders photo
 - **Style my closet →** opens Studio with **Picks in your colors**.
 
 **Nothing paid runs by itself**
-- An analysis is made only when you press **Analyze** (1 photo credit).
-- A new photo doesn't remake anything: older reports are marked **From earlier photo**, each with a **Refresh** button.
+- An analysis is made only when you press **Start** or **Analyze** (1 photo credit, only if it's made).
+- A new photo doesn't remake anything: older reports are marked **From earlier photo**, with **Update for my new photo**.
 - A report that's being made keeps going if you leave the page.
 
 ### Discover (the outfit feed) **(not live yet)**
@@ -238,7 +252,8 @@ npm install
 npm run dev:vinext
 ```
 Then open http://localhost:3001.
-- On your computer, the AI Stylist makes free **practice** reports. No AI is used and nothing is counted.
+- On your computer, the AI Stylist makes free **practice** reports (placeholder colors, marked "Practice report"). No AI is used and nothing is counted.
+- To test **real** AI Stylist reports on your computer, set `STYLIST_REAL_AI=1` in `.env` and restart the dev server (each report then costs a few cents). Set it back to `0` when done. It has no effect on the live site.
 
 **Going live**
 - Pushing to `main` deploys the live site automatically.
