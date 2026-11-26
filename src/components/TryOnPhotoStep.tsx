@@ -9,6 +9,10 @@ type Source = "camera" | "upload";
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
+/** The photo step's choices: all the same size and look. */
+const choiceButton =
+  "btn-tactile touch-manipulation min-h-[48px] rounded-full bg-white px-3 text-[14px] font-semibold text-[#121821] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.14)] hover:bg-[#f4f5f6] disabled:opacity-50";
+
 const primaryButton =
   "btn-tactile touch-manipulation min-h-[48px] rounded-full bg-[#121821] px-6 py-3 text-[14px] font-medium text-white hover:bg-[#2a3542] disabled:opacity-50";
 const secondaryButton =
@@ -28,7 +32,7 @@ const frameStyle = { height: "min(56dvh, calc((100vw - 2.5rem) * 4 / 3), 640px)"
 
 // Try-on AI keeps what you already have on when it can't see past it, so the clothes matter most: plain and close
 // fitting (a tank top and leggings), with nothing loose or layered on top (no shorts over leggings, no skirt, no jacket).
-const POSE_TIPS = ["Plain, close-fitting clothes, like a tank top and leggings", "No shorts, skirt or jacket on top", "Face forward, arms down", "Head to feet in the photo", "Even light, plain background"];
+const POSE_TIPS = ["Fitted clothes", "No jacket or skirt", "Face forward, arms down", "Head to feet", "Plain background"];
 
 /**
  * The pose to aim for, inside the photo box: one clean figure standing straight and facing forward, arms down and
@@ -327,34 +331,24 @@ export function TryOnPhotoStep({
             aria-label="Choose a full-body photo: plain, close-fitting clothes like a tank top and leggings, no shorts, skirt or jacket on top, face forward with arms down, head to feet in the photo, even light and a plain background"
             className="group relative aspect-[3/4] w-full max-w-[300px] justify-self-center overflow-hidden rounded-[22px] border border-dashed border-[#aab6bc] bg-[#f4f7f8] transition-colors hover:border-[#121821] hover:bg-white @2xl:justify-self-start"
           >
-            <PoseGuide label={busy ? "Preparing photo…" : "Choose a full-body photo"} />
+            <PoseGuide label={busy ? "Preparing…" : "Choose photo"} />
           </button>
           <div>
-            <h2 className="font-display mb-2 text-[30px] font-normal leading-tight text-[#121821]">Your personal try-on photo</h2>
-            <p className="mb-5 max-w-md text-[13.5px] leading-relaxed text-[#4f5b66]">
-              A clear, full-body photo, posed like the guide. Wear something plain and close-fitting: whatever you have on
-              can show through in every try-on.
-            </p>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={starting || busy}
-                className={`${primaryButton} sm:min-w-[160px]`}
-              >
-                {busy ? "Preparing photo…" : "Choose Photo"}
+            <h2 className="font-display mb-5 text-[30px] font-normal leading-tight text-[#121821]">Your try-on photo</h2>
+            {/* Matching buttons in one row. */}
+            <div className={`grid gap-2 ${onCancel ? "grid-cols-3" : "grid-cols-2"} sm:max-w-md`}>
+              <button onClick={() => fileInputRef.current?.click()} disabled={starting || busy} className={choiceButton}>
+                {busy ? "Preparing…" : "Upload"}
               </button>
-              <button onClick={startCamera} disabled={starting || busy} className={`${secondaryButton} sm:min-w-[160px]`}>
-                {starting ? "Opening camera…" : "Take a Photo"}
+              <button onClick={startCamera} disabled={starting || busy} className={choiceButton}>
+                {starting ? "Opening…" : "Take photo"}
               </button>
               {onCancel && (
-                <button onClick={onCancel} className="px-2 text-[12px] font-semibold text-[#4f5b66] underline-offset-4 hover:underline">
+                <button onClick={onCancel} className={choiceButton}>
                   Cancel
                 </button>
               )}
             </div>
-            <p className="mt-5 text-xs leading-relaxed text-[#5d6874]">
-              Your photo is saved as soon as you pick it. Only you can see it, and you can change it anytime.
-            </p>
           </div>
         </div>
         </div>
@@ -384,14 +378,12 @@ export function TryOnPhotoStep({
             )}
           </div>
           <p className="mx-auto mt-3 max-w-[520px] text-xs text-[#5d6874]">
-            {timer !== null
-              ? "Step back so your whole body is in the frame, facing the camera, arms down."
-              : "Prop your phone up, press Capture, and step back: it takes the photo after 5 seconds."}
+            {timer !== null ? "Step back: whole body, arms down." : "Prop your phone, press Capture, step back."}
           </p>
           <ActionBar>
             {timer === null ? (
               <button onClick={() => setTimer(TIMER_SECONDS)} disabled={busy || !cameraReady} className={`${primaryButton} flex-1`}>
-                {busy ? "Capturing…" : cameraReady ? "Capture in 5s" : "Starting camera…"}
+                {busy ? "Capturing…" : cameraReady ? "Capture (5s)" : "Starting…"}
               </button>
             ) : (
               <button onClick={() => { setTimer(null); capture(); }} disabled={busy} className={`${primaryButton} flex-1`}>
@@ -418,21 +410,21 @@ export function TryOnPhotoStep({
           <p className="mx-auto mt-3 flex max-w-[520px] flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5d6874]">
             {framing ? (
               <>
-                <span>{framing.useCropped ? "Cropped to fit you, head to toe." : "Showing your original photo."}</span>
+                <span>{framing.useCropped ? "Cropped to fit." : "Original photo."}</span>
                 <button onClick={toggleCrop} disabled={saving} className="font-semibold text-[#121821] underline-offset-4 hover:underline">
                   {framing.useCropped ? "Use original" : "Use cropped"}
                 </button>
               </>
             ) : (
-              (frameNote ?? "Make sure your whole body is visible.")
+              (frameNote ?? "Whole body in the photo.")
             )}
           </p>
           <ActionBar>
             <button onClick={() => onConfirm(pending.blob)} disabled={saving} className={`${primaryButton} flex-1`}>
-              {saving ? "Saving your photo…" : "Save My Photo"}
+              {saving ? "Saving…" : "Save photo"}
             </button>
             <button onClick={retake} disabled={saving} className={secondaryButton}>
-              {source === "camera" ? "Retake" : "Choose another"}
+              {source === "camera" ? "Retake" : "Other photo"}
             </button>
           </ActionBar>
         </div>

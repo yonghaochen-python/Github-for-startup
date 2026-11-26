@@ -108,8 +108,8 @@ export default function WelcomePage() {
                   onCancel={hasPhoto ? () => setNewPhoto(false) : undefined}
                 />
               )}
-              {/* No photo yet: Skip sits under the photo step, matching the buttons above. */}
-              {!(hasPhoto && !newPhoto) && (
+              {/* No photo at all yet: Skip sits under the photo step (with a photo, Cancel goes back to the row with Skip). */}
+              {!hasPhoto && (
                 <div className="mx-auto mt-3 w-full max-w-[340px]">
                   <button onClick={() => setScreen("skip")} className={`${choice} w-full`}>
                     Skip photo
