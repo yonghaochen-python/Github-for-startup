@@ -95,6 +95,7 @@ export function ClosetView({
   unowned = [],
   startFiles,
   startFromPhoto = false,
+  onPhotoDone,
 }: {
   onWear: (item: ClothingItem) => void;
   /** Unowned: pieces tried on from Shopping (not in the closet), worn the same way. */
@@ -105,6 +106,8 @@ export function ClosetView({
   startAdding?: boolean;
   /** Add clothes reads the person's saved Studio photo right away (welcome steps, Explore My Wardrobe). */
   startFromPhoto?: boolean;
+  /** The clothes from their Studio photo were reviewed (welcome steps): back to the mirror, no more adding for now. */
+  onPhotoDone?: () => void;
   /** A new number opens Add clothes. */
   addRequest?: number;
   onItems?: (items: ClothingItem[]) => void;
@@ -522,7 +525,10 @@ export function ClosetView({
                 setShowAddClothes(false);
                 setDroppedFiles(undefined);
                 // Explore My Wardrobe: reviewing the clothes from their photo ends the guided first steps.
-                if (fromPhoto) void finishOnboarding().then(refreshUser);
+                if (fromPhoto) {
+                  void finishOnboarding().then(refreshUser);
+                  onPhotoDone?.();
+                }
                 setFromPhoto(false);
               }}
               onAdded={afterAdding}

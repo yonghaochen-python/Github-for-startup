@@ -222,15 +222,12 @@ export default function StudioPage() {
   ];
   const clothesTip: Tip[] = [
     {
-      target: '[data-tip="studio-closet"], [data-tip="studio-mycloset"]',
-      text: "Now your clothes. Let's add one now ^-^",
+      // Shown when they open their (empty) closet themselves: on its Add button.
+      target: '[data-tip="closet-add"]',
+      text: "Your closet. Let's add one now ^-^",
       action: {
         label: "Add clothes",
-        run: () => {
-          setAddOnOpen(true);
-          if (window.matchMedia("(max-width: 767px)").matches) setPhonePanel("closet");
-          else setClosetOpen(true);
-        },
+        run: () => (document.querySelector('[data-tip="closet-add"]') as HTMLButtonElement | null)?.click(),
       },
     },
   ];
@@ -1023,7 +1020,8 @@ export default function StudioPage() {
         {!hasPhoto ? (
           <Tips id="studio-photo" account tips={photoTip} />
         ) : closet && closet.length === 0 ? (
-          <Tips id="studio-clothes" account tips={clothesTip} />
+          // Only once they open the closet; no nudge to add clothes on the mirror.
+          (closetOpen || phonePanel === "closet") && <Tips id="studio-clothes" account tips={clothesTip} />
         ) : (
           closet && <Tips id="studio" tips={STUDIO_TIPS} account />
         )}
@@ -1089,6 +1087,11 @@ export default function StudioPage() {
               wornIds={pieceIds}
               startAdding={addOnOpen}
                   startFromPhoto={addFromPhoto}
+                  onPhotoDone={() => {
+                    // Back to the mirror with their new clothes; the closet opens again when they choose it.
+                    setClosetOpen(false);
+                    setPhonePanel("outfit");
+                  }}
               startFiles={dropFiles}
               onItems={(items) => setCloset(items as unknown as ClothingItem[])}
               unowned={[...shopPicks, ...shopTryOns.filter((t) => !shopPicks.some((p) => p.id === t.id))]}
@@ -1300,6 +1303,11 @@ export default function StudioPage() {
                   wornIds={pieceIds}
                   startAdding={addOnOpen}
                   startFromPhoto={addFromPhoto}
+                  onPhotoDone={() => {
+                    // Back to the mirror with their new clothes; the closet opens again when they choose it.
+                    setClosetOpen(false);
+                    setPhonePanel("outfit");
+                  }}
                   startFiles={dropFiles}
                   onItems={(items) => setCloset(items as unknown as ClothingItem[])}
                   unowned={[...shopPicks, ...shopTryOns.filter((t) => !shopPicks.some((p) => p.id === t.id))]}
