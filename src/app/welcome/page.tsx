@@ -5,9 +5,13 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { ArrowRightIcon, ClosetIcon, SparkleIcon } from "@/components/Icons";
 import { SavedPhotoImage, SavedPhotoSetup } from "@/components/SavedPhoto";
-import { ErrorNote, PageShell, btnText } from "@/components/ui";
+import { ErrorNote, PageShell } from "@/components/ui";
 
 type Screen = "photo" | "paths" | "skip";
+
+/** The welcome steps' small choices: all the same size and look, so none stands out oddly. */
+const choice =
+  "btn-tactile min-h-[46px] rounded-full bg-white px-3 text-[14px] font-semibold text-[#121821] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.14)] hover:bg-[#f4f5f6]";
 
 /**
  * The welcome steps for a new account, shown once: a full-body photo first (it becomes their Studio photo), then two
@@ -73,11 +77,6 @@ export default function WelcomePage() {
               <h1 className="font-display text-[42px] leading-[0.98] tracking-[-1.2px] text-[#121821] sm:text-[64px]">
                 Welcome to VIRM. <span className="italic text-[#b06f4f]">Let&apos;s make your wardrobe yours.</span>
               </h1>
-              <div className="mt-6 hidden lg:block">
-                <button onClick={() => setScreen("skip")} className={`${btnText} text-[#5d6874]`}>
-                  Skip photo
-                </button>
-              </div>
             </div>
             <div className="min-w-0">
               {hasPhoto && !newPhoto ? (
@@ -86,15 +85,16 @@ export default function WelcomePage() {
                   <div className="aspect-[3/4] w-full max-w-[340px] overflow-hidden rounded-[24px] bg-[#e9edf1] shadow-[0_18px_44px_rgba(18,30,45,0.14)]">
                     <SavedPhotoImage className="h-full w-full object-cover" alt="Your Studio photo" />
                   </div>
-                  <div className="flex flex-wrap justify-center gap-3">
-                    <button
-                      onClick={() => setScreen("paths")}
-                      className="btn-tactile min-h-[48px] rounded-full bg-[#121821] px-6 py-3 text-[14px] font-semibold text-white hover:bg-[#2a3542]"
-                    >
+                  {/* Three matching buttons in one row. */}
+                  <div className="grid w-full max-w-[340px] grid-cols-3 gap-2">
+                    <button onClick={() => setScreen("paths")} className={choice}>
                       Use photo
                     </button>
-                    <button onClick={() => setNewPhoto(true)} className={btnText}>
+                    <button onClick={() => setNewPhoto(true)} className={choice}>
                       New photo
+                    </button>
+                    <button onClick={() => setScreen("skip")} className={choice}>
+                      Skip photo
                     </button>
                   </div>
                 </div>
@@ -107,12 +107,14 @@ export default function WelcomePage() {
                   onCancel={hasPhoto ? () => setNewPhoto(false) : undefined}
                 />
               )}
-              {/* On phones, under the photo (the photo comes first). */}
-              <div className="mt-3 text-center lg:hidden">
-                <button onClick={() => setScreen("skip")} className={`${btnText} text-[#5d6874]`}>
-                  Skip photo
-                </button>
-              </div>
+              {/* No photo yet: Skip sits under the photo step, matching the buttons above. */}
+              {!(hasPhoto && !newPhoto) && (
+                <div className="mx-auto mt-3 w-full max-w-[340px]">
+                  <button onClick={() => setScreen("skip")} className={`${choice} w-full`}>
+                    Skip photo
+                  </button>
+                </div>
+              )}
             </div>
           </section>
         )}
