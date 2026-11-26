@@ -469,3 +469,33 @@ html[data-period="night"] main button.chip-on.chip-on.chip-on.chip-on {
   color: #ffffff;
   box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.7);
 }
+
+/* AI Stylist waiting screen: a soft light passing over the picture, and a bar that fills slowly. */
+@keyframes stylist-scan {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+.stylist-scan {
+  animation: stylist-scan 2.6s ease-in-out infinite;
+}
+@keyframes stylist-progress {
+  0% {
+    width: 4%;
+  }
+  100% {
+    width: 92%;
+  }
+}
+.stylist-progress {
+  animation: stylist-progress 50s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stylist-scan,
+  .stylist-progress {
+    animation: none;
+  }
+}

@@ -15,6 +15,7 @@ import { MakeupReport } from "@/components/studio/MakeupReport";
 import { Feedback } from "@/components/Feedback";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { ModuleVisual } from "@/components/studio/ModuleVisual";
+import { StylistLoading } from "@/components/studio/StylistLoading";
 import { PortraitControls } from "@/components/studio/PortraitPanel";
 import { StyleReport } from "@/components/studio/StyleReport";
 import type { StyledPiece } from "@/lib/closetLook";
@@ -26,7 +27,6 @@ import { isStudioModule, portraitReadiness, studioModule, type ReportSummary, ty
 type Report = { id: string; data: StudioReportData; practice: boolean; createdAt: string; portraitVersion: string | null };
 type Loaded = { report: Report | null; history: ReportSummary[]; generating: boolean };
 
-const LOADING_STEPS = ["Looking at your portrait…", "Reading your coloring…", "Putting your report together…", "Almost there…"];
 /**
  * The portrait's colors measured on this device (free; nothing is sent anywhere for it), so the analysis isn't fooled
  * by the light. Without them (no face found, an old browser) the analysis reads the photo alone.
@@ -136,7 +136,6 @@ export default function StudioModulePage() {
   const [freeLimit, setFreeLimit] = useState(false);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [cardBusy, setCardBusy] = useState(false);
   // One id per press of Analyze, so a repeated request is answered once, never made twice.
@@ -178,12 +177,6 @@ export default function StudioModulePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load is the page's own fetch
   }, [waiting]);
 
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(() => setStep((s) => Math.min(s + 1, LOADING_STEPS.length - 1)), 2500);
-    return () => clearInterval(timer);
-  }, [busy]);
-
   if (!mod) {
     return (
       <main className="flex-1 pb-20">
@@ -209,7 +202,6 @@ export default function StudioModulePage() {
   async function analyze(useCredit = false) {
     if (busy) return;
     setBusy(true);
-    setStep(0);
     setError(null);
     setPhotoProblem(false);
     setFreeLimit(false);
@@ -339,16 +331,7 @@ export default function StudioModulePage() {
 
         {/* Being made: a clear waiting state. */}
         {loaded && (busy || loaded.generating) && (
-          <section className="overflow-hidden rounded-[28px] shadow-[0_24px_60px_rgba(18,30,45,0.1)]" style={{ background: mod.tint }}>
-            <ModuleVisual module={mod} portrait={picture} className="aspect-[16/7] w-full animate-pulse" />
-            <div className="p-8 text-center sm:p-10" role="status" aria-live="polite">
-              <p className="text-[11px] font-medium uppercase tracking-[2.6px]" style={{ color: mod.accent }}>
-                {mod.title}
-              </p>
-              <p className="mt-3 font-display text-[32px] leading-tight text-[#121821]">{busy ? LOADING_STEPS[step] : "Your report is being made…"}</p>
-              <p className="mt-2 text-[13px] text-[#5d6874]">Usually under a minute.</p>
-            </div>
-          </section>
+          <StylistLoading mod={mod} picture={picture} made={false} />
         )}
 
         {/* Not made yet: what it covers, and Analyze. */}

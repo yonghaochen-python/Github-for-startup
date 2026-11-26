@@ -24,8 +24,8 @@ export function ModuleVisual({ module, portrait, className = "" }: { module: Stu
         <>
           {/* A portrait in an arch, over fabric drapes in the season colors, the way color analysts test colors. */}
           <div className="absolute inset-x-0 bottom-0 flex h-[34%]">
-            {t.map((c) => (
-              <div key={c} className="flex-1" style={{ background: c }} />
+            {t.map((c, i) => (
+              <div key={i} className="flex-1 transition-[background] duration-700" style={{ background: c }} />
             ))}
           </div>
           <div className="absolute z-10 bottom-[14%] left-1/2 aspect-[3/4] h-[74%] -translate-x-1/2 overflow-hidden rounded-t-full shadow-[0_10px_30px_rgba(18,24,33,0.18)]">{face}</div>
@@ -35,8 +35,8 @@ export function ModuleVisual({ module, portrait, className = "" }: { module: Stu
         <>
           <div className="absolute z-10 left-[12%] top-1/2 aspect-square h-[72%] -translate-y-1/2 overflow-hidden rounded-full shadow-[0_10px_30px_rgba(18,24,33,0.16)]">{face}</div>
           <div className="absolute right-[9%] top-1/2 grid -translate-y-1/2 grid-cols-2 gap-2">
-            {t.slice(0, 4).map((c) => (
-              <span key={c} className="h-9 w-9 rounded-full shadow-[inset_0_-3px_6px_rgba(0,0,0,0.18),0_2px_6px_rgba(18,24,33,0.12)] sm:h-11 sm:w-11" style={{ background: c }} />
+            {t.slice(0, 4).map((c, i) => (
+              <span key={i} className="h-9 w-9 rounded-full transition-[background] duration-700 shadow-[inset_0_-3px_6px_rgba(0,0,0,0.18),0_2px_6px_rgba(18,24,33,0.12)] sm:h-11 sm:w-11" style={{ background: c }} />
             ))}
           </div>
         </>
@@ -45,8 +45,8 @@ export function ModuleVisual({ module, portrait, className = "" }: { module: Stu
         <>
           <div className="absolute z-10 bottom-0 left-[10%] aspect-[3/4] h-[86%] overflow-hidden rounded-t-[28px] shadow-[0_10px_30px_rgba(18,24,33,0.16)]">{face}</div>
           <div className="absolute right-[10%] top-[14%] flex h-[72%] gap-1.5">
-            {t.map((c) => (
-              <span key={c} className="w-3.5 rounded-full sm:w-4" style={{ background: `linear-gradient(180deg, ${c}, ${c}cc 70%, ${c}88)` }} />
+            {t.map((c, i) => (
+              <span key={i} className="w-3.5 rounded-full transition-[background] duration-700 sm:w-4" style={{ background: `linear-gradient(180deg, ${c}, ${c}cc 70%, ${c}88)` }} />
             ))}
           </div>
         </>
@@ -55,8 +55,8 @@ export function ModuleVisual({ module, portrait, className = "" }: { module: Stu
         <>
           <div className="absolute z-10 bottom-0 left-1/2 aspect-[3/4] h-[86%] -translate-x-1/2 overflow-hidden rounded-t-[10px] shadow-[0_10px_30px_rgba(18,24,33,0.16)]">{face}</div>
           <div className="absolute left-[8%] top-[16%] flex flex-col gap-2">
-            {t.slice(0, 3).map((c) => (
-              <span key={c} className="h-6 w-10 rounded-[6px] shadow-[0_2px_6px_rgba(18,24,33,0.12)]" style={{ background: c }} />
+            {t.slice(0, 3).map((c, i) => (
+              <span key={i} className="h-6 w-10 rounded-[6px] transition-[background] duration-700 shadow-[0_2px_6px_rgba(18,24,33,0.12)]" style={{ background: c }} />
             ))}
           </div>
           <div className="absolute right-[8%] top-[16%] flex flex-col gap-2">
