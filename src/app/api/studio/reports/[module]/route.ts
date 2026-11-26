@@ -4,6 +4,7 @@ import { asResponse, requireUser } from "@/lib/auth";
 import { requestIdFrom } from "@/lib/credits";
 import { isStudioModule } from "@/lib/studioModules";
 import { cleanColorMeasure } from "@/lib/colorMeasureTypes";
+import { networkOf } from "@/lib/freeColorReport";
 import { ReportError, deleteReport, generateReport, moduleReports, updateStyleLook } from "@/lib/studioReports";
 
 const noStore = { "cache-control": "no-store" };
@@ -36,17 +37,20 @@ export async function GET(request: Request, ctx: Ctx) {
 export async function POST(request: Request, ctx: Ctx) {
   const { user, module, res } = await setUp(request, ctx);
   if (!user) return res;
-  const body = ((await request.json().catch(() => ({}))) ?? {}) as { requestId?: unknown; measured?: unknown };
+  const body = ((await request.json().catch(() => ({}))) ?? {}) as { requestId?: unknown; measured?: unknown; useCredit?: unknown };
   try {
     // Kept running after the response too, so leaving the page doesn't lose a report that's being made.
     // The colors measured on the device only guide the AI; they're checked and dropped when they don't make sense.
-    const job = generateReport(user, module, requestIdFrom(body.requestId), cleanColorMeasure(body.measured));
+    const job = generateReport(user, module, requestIdFrom(body.requestId), cleanColorMeasure(body.measured), {
+      network: networkOf(request),
+      useCredit: body.useCredit === true,
+    });
     after(job.catch(() => {}));
     const report = await job;
     return NextResponse.json({ report }, { headers: noStore });
   } catch (err) {
     const e = err instanceof ReportError ? err : new ReportError("failed", "This analysis couldn't be made right now. Please try again.");
-    const status = { no_portrait: 400, not_ready: 422, unusable: 422, no_credits: 402, busy: 409, failed: 502 }[e.code];
+    const status = { no_portrait: 400, not_ready: 422, unusable: 422, no_credits: 402, busy: 409, failed: 502, free_limit: 429 }[e.code];
     return NextResponse.json({ error: e.message, code: e.code }, { status, headers: noStore });
   }
 }

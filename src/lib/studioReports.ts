@@ -6,6 +6,7 @@ import type { StyledLook, StyledPiece } from "@/lib/closetLook";
 import { topPicks } from "@/lib/studioPicks";
 import { buildStyleProfile, type StyleProfile } from "@/lib/styleProfile";
 import { describeMeasure, type ColorMeasure } from "@/lib/colorMeasureTypes";
+import { claimFreeColor, notePaidColor, returnFreeColor, spendFreeColor } from "@/lib/freeColorReport";
 import { portraitReadiness, type ReportSummary, type StudioModuleId, type StudioReportData } from "@/lib/studioModules";
 
 /**
@@ -23,7 +24,7 @@ const STUCK_MS = 3 * 60 * 1000;
 
 export class ReportError extends Error {
   constructor(
-    public code: "no_portrait" | "not_ready" | "unusable" | "no_credits" | "busy" | "failed",
+    public code: "no_portrait" | "not_ready" | "unusable" | "no_credits" | "busy" | "failed" | "free_limit",
     message: string
   ) {
     super(message);
@@ -110,7 +111,9 @@ export async function generateReport(
   account: { id: string; role: string },
   module: StudioModuleId,
   requestId: string,
-  measure: ColorMeasure | null = null
+  measure: ColorMeasure | null = null,
+  /** Where the request came from (a keyed hash), and whether they chose to use a credit instead of the free one. */
+  options: { network?: string | null; useCredit?: boolean } = {}
 ): Promise<StoredReport> {
   const userId = account.id;
   const repeat = await prisma.studioReport.findUnique({ where: { userId_requestId: { userId, requestId } } });
@@ -134,18 +137,38 @@ export async function generateReport(
   const busy = await prisma.studioReport.findFirst({ where: { userId, module, status: "generating" }, select: { id: true } });
   if (busy) throw new ReportError("busy", "This analysis is already being made. It'll be ready in a moment.");
 
+  // The account's first real Color Analysis is free (lib/freeColorReport), unless they chose to use a credit.
+  const free = module === "color" && !options.useCredit ? await claimFreeColor(userId, options.network ?? null) : ({ state: "none" } as const);
+  if (free.state === "limit") throw new ReportError("free_limit", free.message);
+
   const row = await prisma.studioReport
     .create({ data: { userId, module, status: "generating", requestId, portraitVersion: portrait.version } })
     .catch(() => null);
-  if (!row) throw new ReportError("busy", "This analysis is already being made. It'll be ready in a moment.");
+  if (!row) {
+    if (free.state === "claimed") await returnFreeColor(free.id).catch(() => {});
+    throw new ReportError("busy", "This analysis is already being made. It'll be ready in a moment.");
+  }
 
   try {
-    // One photo credit for a real analysis, counted only when a real report comes back.
-    // The trial covers one report of each type; any other report uses a photo credit, as always.
-    const covered = await trialCoversReport(userId, module).catch(() => false);
-    const made = await withCredit(account, "photo", `studio-${requestId}`, () => makeReport(userId, module, portrait, measure), (r) => !r.practice, {
-      trial: { kind: "report", note: module, allowed: covered },
-    });
+    let made: Analysis;
+    if (free.state === "claimed") {
+      // Free: no credit is touched. Used only if a real report comes back; otherwise given back.
+      made = await makeReport(userId, module, portrait, measure).catch(async (err) => {
+        await returnFreeColor(free.id).catch(() => {});
+        throw err;
+      });
+      if (made.practice) await returnFreeColor(free.id).catch(() => {});
+      else await spendFreeColor(free.id);
+    } else {
+      // One photo credit for a real analysis, counted only when a real report comes back.
+      // The trial covers one report of each type; any other report uses a photo credit, as always.
+      const covered = await trialCoversReport(userId, module).catch(() => false);
+      made = await withCredit(account, "photo", `studio-${requestId}`, () => makeReport(userId, module, portrait, measure), (r) => !r.practice, {
+        trial: { kind: "report", note: module, allowed: covered },
+      });
+      // Their first real color report was paid: remembered, so the free one isn't offered after it.
+      if (module === "color" && !made.practice) await notePaidColor(userId);
+    }
     const done = await prisma.studioReport.update({
       where: { id: row.id },
       data: {

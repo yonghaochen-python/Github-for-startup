@@ -11,6 +11,8 @@ export type StudioState = {
   reports: Partial<Record<StudioModuleId, ReportSummary>>;
   generating?: StudioModuleId[];
   profile?: StyleProfile;
+  /** Their first Color Analysis is free (they've never had a real one). */
+  freeColor?: boolean;
 };
 
 export const portraitUrl = (p: PortraitInfo | null) => (p ? `/api/studio/portrait?v=${p.version}` : null);

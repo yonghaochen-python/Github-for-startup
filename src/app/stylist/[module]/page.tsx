@@ -130,6 +130,8 @@ export default function StudioModulePage() {
   // The photo can be changed right here (opened from the report, or when the AI couldn't read it).
   const [changingPhoto, setChangingPhoto] = useState(false);
   const [photoProblem, setPhotoProblem] = useState(false);
+  // Today's free color analyses ran out: offer to use a credit instead (theirs stays saved for another day).
+  const [freeLimit, setFreeLimit] = useState(false);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(0);
@@ -202,12 +204,13 @@ export default function StudioModulePage() {
   // A report made from an earlier photo still opens; it says so and offers a new one.
   const fromEarlierPhoto = Boolean(report && portrait && report.portraitVersion && report.portraitVersion !== portrait.version);
 
-  async function analyze() {
+  async function analyze(useCredit = false) {
     if (busy) return;
     setBusy(true);
     setStep(0);
     setError(null);
     setPhotoProblem(false);
+    setFreeLimit(false);
     setChangingPhoto(false);
     requestId.current ??= crypto.randomUUID();
     try {
@@ -215,10 +218,11 @@ export default function StudioModulePage() {
       const res = await fetch(`/api/studio/reports/${id}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ requestId: requestId.current, measured }),
+        body: JSON.stringify({ requestId: requestId.current, measured, ...(useCredit ? { useCredit: true } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { report?: Report; error?: string; code?: string };
       setPhotoProblem(data.code === "unusable");
+      setFreeLimit(data.code === "free_limit");
       // Already being made (e.g. started by a new photo): wait for that one instead.
       if (data.code === "busy") {
         requestId.current = null;
@@ -301,6 +305,8 @@ export default function StudioModulePage() {
   // A photo that isn't ready (too small, dark, no clear face) is never sent: change it first.
   const photoReady = Boolean(portrait) && portraitReadiness(portrait?.checks ?? null).ready;
   const canAnalyze = photoReady && !busy && !loaded?.generating;
+  // Their first real Color Analysis is free (the server decides; this only changes what the button says).
+  const freeHere = id === "color" && Boolean(state?.freeColor);
 
   return (
     <main className="flex-1 pb-20">
@@ -310,6 +316,11 @@ export default function StudioModulePage() {
         {error && (
           <div className="mb-6">
             <ErrorNote message={error} />
+            {freeLimit && (
+              <button onClick={() => void analyze(true)} disabled={!canAnalyze} className={`${btnSecondary} mt-3`}>
+                Use 1 photo credit
+              </button>
+            )}
             {photoProblem && (
               // The AI couldn't read this photo: change it right here, then press Analyze again.
               <div className="mt-4 rounded-[18px] bg-white p-5 shadow-[0_8px_22px_rgba(18,30,45,0.06)]">
@@ -369,16 +380,25 @@ export default function StudioModulePage() {
                 </div>
                 {photoReady && (
                   <>
-                    <button onClick={analyze} disabled={!canAnalyze} className={btnPrimary}>
+                    <button onClick={() => void analyze()} disabled={!canAnalyze} className={btnPrimary}>
                       Analyze
                     </button>
-                    <div className="mt-3 max-w-sm">
-                      <CreditsLine kind="photo" report={id} />
-                    </div>
-                    <p className="mt-2 text-[12px] leading-relaxed text-[#5d6874]">
-                      Uses one photo credit, only if your report is made. Your portrait goes to our AI provider for this analysis; the report is saved to open
-                      again for free.
-                    </p>
+                    {freeHere ? (
+                      <p className="mt-3 text-[12px] leading-relaxed text-[#5d6874]">
+                        <span className="font-semibold text-[#2f6b45]">Free</span>: your first Color Analysis is on us. Your portrait goes to our AI provider for
+                        this analysis; the report is saved to open again for free.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="mt-3 max-w-sm">
+                          <CreditsLine kind="photo" report={id} />
+                        </div>
+                        <p className="mt-2 text-[12px] leading-relaxed text-[#5d6874]">
+                          Uses one photo credit, only if your report is made. Your portrait goes to our AI provider for this analysis; the report is saved to
+                          open again for free.
+                        </p>
+                      </>
+                    )}
                   </>
                 )}
               </div>
@@ -431,10 +451,10 @@ export default function StudioModulePage() {
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="font-display text-[22px] leading-tight">From your earlier photo</p>
-                  <p className="text-[12px] text-[#5d6874]">Refresh for your current photo · 1 photo credit</p>
+                  <p className="text-[12px] text-[#5d6874]">Refresh for your current photo · {freeHere ? "free (your first real one)" : "1 photo credit"}</p>
                 </div>
                 <button
-                  onClick={analyze}
+                  onClick={() => void analyze()}
                   disabled={!canAnalyze}
                   className="btn-tactile shrink-0 rounded-full bg-[#121821] px-5 py-2.5 text-[14px] font-semibold text-white disabled:opacity-50"
                 >
@@ -477,7 +497,7 @@ export default function StudioModulePage() {
               )}
               {photoReady && (
                 // A new report is paid AI work, so it asks first (this one stays in Earlier reports).
-                <ConfirmButton label="Regenerate" question="Make a new report? This one stays saved." confirmLabel="Make it" onConfirm={analyze} disabled={!canAnalyze} className={btnText} />
+                <ConfirmButton label="Regenerate" question="Make a new report? This one stays saved." confirmLabel="Make it" onConfirm={() => analyze()} disabled={!canAnalyze} className={btnText} />
               )}
               <ConfirmButton label="Delete this report" question="Delete this report?" confirmLabel="Delete" onConfirm={deleteThis} className={`${btnText} text-[#5d6874]`} />
             </div>

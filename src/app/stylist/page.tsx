@@ -170,7 +170,15 @@ export default function StylistPage() {
                         >
                           {statusOf(next) === "earlier" ? "Update for my new photo" : "Start"} <ArrowRightIcon className="h-4 w-4" />
                         </Link>
-                        <p className="mt-2 text-[11.5px] text-[#5d6874]">1 photo credit · under a minute</p>
+                        <p className="mt-2 text-[11.5px] text-[#5d6874]">
+                          {next === "color" && state.freeColor ? (
+                            <>
+                              <span className="font-semibold text-[#2f6b45]">Free</span> · your first one · under a minute
+                            </>
+                          ) : (
+                            "1 photo credit · under a minute"
+                          )}
+                        </p>
                       </div>
                     ) : (
                       <div>
