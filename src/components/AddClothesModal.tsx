@@ -42,6 +42,30 @@ function clamp(value: number, min: number, max: number) {
 }
 
 /** Crops a region of a same-origin, already-loaded <img> into a real PNG blob (or a smaller JPEG, for checking). */
+/** How much two boxes overlap: the shared area over the smaller box (1 = one sits inside the other). */
+function overlap(a: BoundingBox, b: BoundingBox): number {
+  const w = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+  const h = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  const smaller = Math.min(a.width * a.height, b.width * b.height);
+  return smaller > 0 ? (w * h) / smaller : 0;
+}
+
+/** Which kinds are the same piece if found twice in the same place (a top and a jacket over it are not). */
+const sameKind = (a: { category: string; layeringRole: string }, b: { category: string; layeringRole: string }) =>
+  a.category === b.category && a.layeringRole === b.layeringRole;
+
+/**
+ * The same piece found twice in one photo (two boxes of the same kind, mostly on top of each other): kept once, the
+ * first found. Different kinds in the same place (a top under a jacket, shoes and socks) are kept apart.
+ */
+export function withoutRepeats<T extends { category: string; layeringRole: string; boundingBox: BoundingBox }>(pieces: T[]): T[] {
+  const kept: T[] = [];
+  for (const p of pieces) {
+    if (!kept.some((k) => sameKind(k, p) && overlap(k.boundingBox, p.boundingBox) > 0.6)) kept.push(p);
+  }
+  return kept;
+}
+
 function cropToBlob(img: HTMLImageElement, box: BoundingBox, maxSide?: number): Promise<Blob> {
   const nw = img.naturalWidth || 1;
   const nh = img.naturalHeight || 1;
@@ -273,7 +297,9 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
 
     const img = await loadImage(data.imageUrl);
     const found = data.items ?? [];
-    const detected = await checkPieces(img, found);
+    // The same piece found twice (two boxes, same kind, mostly overlapping) is kept once.
+    const checked = await checkPieces(img, found);
+    const detected = withoutRepeats(checked);
     const items = await Promise.all(
       detected.map(async (item) => {
         let previewUrl = data.imageUrl!;
@@ -287,7 +313,8 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
         return { ...attrs, localId: crypto.randomUUID(), photoIndex, boundingBox, previewUrl, enhance: true } as ReviewItem;
       })
     );
-    return { photo: { url: data.imageUrl, img }, items, leftOut: found.length - detected.length };
+    // "Left out" means pieces that couldn't be matched to the photo; repeats of a piece aren't counted there.
+    return { photo: { url: data.imageUrl, img }, items, leftOut: found.length - checked.length };
   }
 
   /** Reads one or more photos in turn; all their pieces land in one review list (added to any already there). */
