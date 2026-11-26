@@ -130,7 +130,8 @@ export default function StylistPage() {
                     {ORDER.map((id) => {
                       const m = studioModule(id);
                       const status = statusOf(id);
-                      const start = status === "none" || status === "earlier";
+                      // Only a new one starts right away; a saved one (even from an earlier photo) opens, with Refresh there.
+                      const start = status === "none";
                       const note =
                         status === "making"
                           ? "Reading…"
@@ -141,6 +142,10 @@ export default function StylistPage() {
                               : id === "color" && state.freeColor
                                 ? "Free"
                                 : "1 credit";
+                      // The saved report's top picks: a name (season, style, look) and its colors.
+                      const picks = state.reports[id]?.picks ?? [];
+                      const summary = picks.find((p) => p.value) ?? null;
+                      const swatches = (picks.find((p) => p.swatches?.length)?.swatches ?? []).slice(0, 5);
                       return (
                         <li key={id}>
                           <Link
@@ -151,14 +156,40 @@ export default function StylistPage() {
                             <ModuleVisual module={m} portrait={picture} className="aspect-[16/10] w-full" />
                             <span className="min-w-0 px-4 pb-3 pt-2.5">
                               <span className="block font-display text-[21px] leading-tight text-[#121821]">{LABEL[id]}</span>
-                              <span
-                                className={`mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold ${
-                                  status === "done" ? "text-[#2f6b45]" : status === "making" ? "animate-pulse text-[#b06f4f]" : note === "Free" ? "text-[#2f6b45]" : "text-[#5d6874]"
-                                }`}
-                              >
-                                {status === "done" && <CheckIcon className="h-3 w-3" />}
-                                {note}
-                              </span>
+                              {/* Done (or from an earlier photo): their result in short, from the saved report. */}
+                              {summary && (status === "done" || status === "earlier") ? (
+                                <>
+                                  {summary.value && (
+                                    // Short on the card ("Soft Summer"); the "also close to…" part is in the report.
+                                    <span className="mt-0.5 block truncate text-[13px] font-semibold text-[#121821]">{summary.value.replace(/\s*\(.*\)\s*$/, "")}</span>
+                                  )}
+                                  {swatches.length > 0 && (
+                                    <span className="mt-1.5 flex gap-1" aria-label={swatches.map((w) => w.name).join(", ")}>
+                                      {swatches.map((w) => (
+                                        <span key={w.hex + w.name} className="h-4 w-4 rounded-full shadow-[inset_0_0_0_1px_rgba(18,24,33,0.1)]" style={{ background: w.hex }} />
+                                      ))}
+                                    </span>
+                                  )}
+                                  <span className={`mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold ${status === "done" ? "text-[#2f6b45]" : "text-amber-800"}`}>
+                                    {status === "done" ? (
+                                      <>
+                                        <CheckIcon className="h-3 w-3" /> Done
+                                      </>
+                                    ) : (
+                                      "From your earlier photo · Update"
+                                    )}
+                                  </span>
+                                </>
+                              ) : (
+                                <span
+                                  className={`mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold ${
+                                    status === "done" ? "text-[#2f6b45]" : status === "making" ? "animate-pulse text-[#b06f4f]" : note === "Free" ? "text-[#2f6b45]" : "text-[#5d6874]"
+                                  }`}
+                                >
+                                  {status === "done" && <CheckIcon className="h-3 w-3" />}
+                                  {note}
+                                </span>
+                              )}
                             </span>
                           </Link>
                         </li>
