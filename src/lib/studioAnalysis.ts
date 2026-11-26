@@ -19,7 +19,11 @@ export type Analysis = { data: StudioReportData; practice: boolean; inputTokens?
 
 export class PortraitUnusableError extends Error {}
 
-export const inPracticeMode = (): boolean => isDevMode() || !process.env.ANTHROPIC_API_KEY;
+/**
+ * Practice reports (no AI, no cost) on this computer, unless STYLIST_REAL_AI=1 is set in .env to test real ones here
+ * (each then costs what it does on the live site); and anywhere without an AI key.
+ */
+export const inPracticeMode = (): boolean => (isDevMode() && process.env.STYLIST_REAL_AI !== "1") || !process.env.ANTHROPIC_API_KEY;
 
 /** Claude Sonnet 5's price as Virm's cost estimates use it (lib/businessCosts): $2 / $10 per million tokens in / out. */
 const costMicros = (input: number, output: number) => input * 2 + output * 10;
