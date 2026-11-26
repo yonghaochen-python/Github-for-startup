@@ -255,6 +255,18 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
   const [leftOut, setLeftOut] = useState(0);
   /** The piece whose picture is being picked on the photo, if any. */
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** The Studio photo being read (welcome steps), shown while its clothes are found, so it's clear what's happening. */
+  const [readingPhoto, setReadingPhoto] = useState<string | null>(null);
+  useEffect(() => () => {
+    if (readingPhoto) URL.revokeObjectURL(readingPhoto);
+  }, [readingPhoto]);
+  // What's happening, a line at a time, while the photo is read.
+  const [readLine, setReadLine] = useState(0);
+  useEffect(() => {
+    if (step !== "analyzing") return;
+    const t = setInterval(() => setReadLine((n) => Math.min(n + 1, 2)), 3500);
+    return () => clearInterval(t);
+  }, [step]);
   /** Pieces whose details (brand, kind, color, material…) are open; closed by default to keep the review simple. */
   const [openDetails, setOpenDetails] = useState<Set<string>>(new Set());
   const toggleDetails = (localId: string) =>
@@ -305,6 +317,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
   /** The person's saved Studio photo: only its size is sent; the server reads the photo where it's kept. */
   async function readStudioPhoto(photoIndex: number): Promise<{ photo: ChosenPhoto; items: ReviewItem[]; leftOut: number }> {
     const blob = await fetch("/api/me/photo", { cache: "no-store" }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("photo"))));
+    setReadingPhoto(URL.createObjectURL(blob));
     const [bitmap, hash] = await Promise.all([createImageBitmap(blob), fingerprint(blob)]);
     const formData = new FormData();
     formData.append("source", "studio");
@@ -619,9 +632,16 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
       >
         <div className="mb-5 flex items-center justify-between">
           <p className="text-xs font-medium uppercase tracking-widest text-[#5d6874]">
-            {step === "upload" && "Add clothes — step 1 of 3"}
-            {step === "analyzing" && "Add clothes — step 2 of 3"}
-            {(step === "review" || step === "confirming") && "Add clothes — step 3 of 3"}
+            {fromStudioPhoto ? (
+              // From their photo (welcome steps): say what this is.
+              step === "review" || step === "confirming" ? "Clothes from your photo" : "Your photo"
+            ) : (
+              <>
+                {step === "upload" && "Add clothes — step 1 of 3"}
+                {step === "analyzing" && "Add clothes — step 2 of 3"}
+                {(step === "review" || step === "confirming") && "Add clothes — step 3 of 3"}
+              </>
+            )}
           </p>
           <button
             onClick={onClose}
@@ -677,7 +697,25 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
           </div>
         )}
 
-        {step === "analyzing" && (
+        {step === "analyzing" && readingPhoto && (
+          // Their own photo, with a soft light passing over it, and what's happening in a few words.
+          <div className="flex flex-col items-center gap-4 py-6" role="status" aria-live="polite">
+            <div className="relative h-[260px] w-[195px] overflow-hidden rounded-[18px] bg-[#e9edf1] shadow-[0_14px_36px_rgba(18,30,45,0.14)]">
+              {/* eslint-disable-next-line @next/next/no-img-element -- the person's own photo, on their device */}
+              <img src={readingPhoto} alt="Your photo" className="h-full w-full object-cover" />
+              <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+                <div className="stylist-scan absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent" />
+              </div>
+            </div>
+            <p className="font-display text-[26px] leading-tight text-[#121821]">Finding your clothes</p>
+            <p className="flex items-center gap-2 text-[14px] text-[#445159]">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/[0.07] border-t-[#29343a]" aria-hidden />
+              {checking ? "Checking each piece…" : ["Looking at your outfit…", "Picking up each piece…", "Almost there…"][readLine]}
+            </p>
+          </div>
+        )}
+
+        {step === "analyzing" && !readingPhoto && (
           <div className="flex flex-col items-center gap-4 py-16">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-black/[0.07] border-t-[#29343a]" />
             <p className="text-sm text-[#445159]">
