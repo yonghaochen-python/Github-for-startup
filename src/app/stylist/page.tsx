@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/components/AuthProvider";
 import { ArrowRightIcon, CameraIcon, CheckIcon, MirrorIcon } from "@/components/Icons";
 import { PageShell, surface } from "@/components/ui";
 import { BackToMyStyle } from "@/components/BackToMyStyle";
@@ -48,7 +50,28 @@ const STATUS: Record<Status, { chip: string; action: string }> = {
  */
 export default function StylistPage() {
   const { state, failed, reload, savePortrait, removePortrait } = useStudio();
+  const { user } = useAuth();
   const portrait = state?.portrait ?? null;
+  // In the guided first steps, the photo they just added is used here too: their face is found in it on the device
+  // (free) and saved as the AI Stylist photo, once, so step 1 is already done when they arrive.
+  const [usingStudioPhoto, setUsingStudioPhoto] = useState(false);
+  const triedStudioPhoto = useRef(false);
+  useEffect(() => {
+    if (!state || state.portrait || !user?.photoVersion || user.onboarded !== false || triedStudioPhoto.current) return;
+    triedStudioPhoto.current = true;
+    const t = setTimeout(async () => {
+      setUsingStudioPhoto(true);
+      try {
+        const photo = await fetch(`/api/me/photo?v=${user.photoVersion}`).then((r) => (r.ok ? r.blob() : null));
+        if (photo) await savePortrait(photo, true);
+      } catch {
+        // No face found in it: step 1 stays, to take or upload a close-up.
+      } finally {
+        setUsingStudioPhoto(false);
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [state, user?.photoVersion, user?.onboarded, savePortrait]);
   const picture = portraitUrl(portrait);
   const statusOf = (id: StudioModuleId): Status => {
     if (state?.generating?.includes(id)) return "making";
@@ -73,7 +96,7 @@ export default function StylistPage() {
           Your Style, <span className="italic text-[#b06f4f]">Decoded.</span>
         </h1>
 
-        {state === null && !failed && <p className="mt-6 text-[13px] text-[#5d6874]">Loading…</p>}
+        {(state === null || usingStudioPhoto) && !failed && <p className="mt-6 text-[13px] text-[#5d6874]">{usingStudioPhoto ? "Getting your photo ready…" : "Loading…"}</p>}
         {failed && (
           <p className="mt-6 text-[13px] text-[#5d6874]">
             This page didn&apos;t load.{" "}
@@ -83,7 +106,7 @@ export default function StylistPage() {
           </p>
         )}
 
-        {state && (
+        {state && !usingStudioPhoto && (
           <>
             {/* The three steps, the current one lit. */}
             <ol className="mt-5 flex items-center gap-2 text-[12px] font-semibold" aria-label="Steps">
