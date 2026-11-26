@@ -9,6 +9,8 @@ import Image from "next/image";
 import { CATEGORIES, FORMALITIES, SEASONS, LAYERING_ROLES } from "@/lib/clothingTaxonomy";
 import { LAYER_LABELS } from "@/lib/layering";
 import { AddClothesModal } from "@/components/AddClothesModal";
+import { finishOnboarding } from "@/lib/onboardingPath";
+import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/Toast";
 import { InlineLoading } from "@/components/InlineLoading";
 import { CheckIcon, PlusIcon, SparkleIcon } from "@/components/Icons";
@@ -124,6 +126,7 @@ export function ClosetView({
   const [layerFilter, setLayerFilter] = useState("");
   const [search, setSearch] = useState("");
   const [viewingId, setViewingId] = useState<string | null>(null);
+  const { refreshUser } = useAuth();
   const [showAddClothes, setShowAddClothes] = useState(startAdding || Boolean(startFiles?.length));
   // Photos dragged in from the computer: Add clothes opens with them.
   const [droppedFiles, setDroppedFiles] = useState<File[] | undefined>(startFiles);
@@ -518,6 +521,8 @@ export function ClosetView({
               onClose={() => {
                 setShowAddClothes(false);
                 setDroppedFiles(undefined);
+                // Explore My Wardrobe: reviewing the clothes from their photo ends the guided first steps.
+                if (fromPhoto) void finishOnboarding().then(refreshUser);
                 setFromPhoto(false);
               }}
               onAdded={afterAdding}

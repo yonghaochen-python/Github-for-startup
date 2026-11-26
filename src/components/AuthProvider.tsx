@@ -1,5 +1,6 @@
 "use client";
 
+import { onboardingPath } from "@/lib/onboardingPath";
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { LoadingScreen } from "@/components/LoadingScreen";
@@ -155,7 +156,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       justLoggedOut.current = false;
       // A new account starts with the welcome steps (once): from signing in, the first page or Studio. Links to
       // anything else (a shared post, a profile, pricing) still open as they are.
-      if (user?.onboarded === false && (pathname === "/login" || pathname === "/" || pathname === "/studio")) router.replace("/welcome");
+      // (Studio stays open for someone on the Explore My Wardrobe path: its clothes finder is their next step.)
+      const onWardrobePath = pathname === "/studio" && onboardingPath() === "wardrobe";
+      if (user?.onboarded === false && !onWardrobePath && (pathname === "/login" || pathname === "/" || pathname === "/studio")) router.replace("/welcome");
       else if (pathname === "/login" || (pathname === "/" && openedAtHome.current)) router.replace("/studio");
     }
     if (status !== "loading" && status !== "unavailable") openedAtHome.current = false;

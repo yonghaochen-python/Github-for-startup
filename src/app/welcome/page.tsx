@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { ArrowRightIcon, ClosetIcon, SparkleIcon } from "@/components/Icons";
 import { SavedPhotoImage, SavedPhotoSetup } from "@/components/SavedPhoto";
 import { ErrorNote, PageShell } from "@/components/ui";
 import { SAMPLE_CLOSET } from "@/lib/sampleCloset";
+import { setOnboardingPath } from "@/lib/onboardingPath";
 
 type Screen = "photo" | "paths" | "skip";
 
@@ -22,7 +23,9 @@ const choice =
 export default function WelcomePage() {
   const { status, user, refreshUser } = useAuth();
   const router = useRouter();
-  const [screen, setScreen] = useState<Screen>("photo");
+  // ?step=paths: back from a way in (AI Stylist's Back), straight to the choice.
+  const searchParams = useSearchParams();
+  const [screen, setScreen] = useState<Screen>(() => (searchParams.get("step") === "paths" ? "paths" : "photo"));
   const [newPhoto, setNewPhoto] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +56,8 @@ export default function WelcomePage() {
       return setError("Couldn't continue right now. Please try again.");
     }
     setLeaving(true);
+    // On a way in, the guide continues there (no app bar, Back returns here) until it's done; skipping ends it now.
+    setOnboardingPath(path === "skip" ? null : path);
     await refreshUser();
     router.push(next);
   }
@@ -135,6 +140,12 @@ export default function WelcomePage() {
             <div className="mt-8 grid gap-5 md:grid-cols-2">
               <PathCard icon={<SparkleIcon className="h-5 w-5" />} title="Discover My Style" disabled={busy} onClick={() => finish("style", "/stylist")} />
               <PathCard icon={<ClosetIcon className="h-5 w-5" />} title="Explore My Wardrobe" disabled={busy} onClick={() => finish("wardrobe", "/studio?closet=1&add=photo")} />
+            </div>
+            {/* Or no guide at all. */}
+            <div className="mt-5 text-center">
+              <button onClick={() => setScreen("skip")} className={choice}>
+                <span className="px-4">Explore on my own</span>
+              </button>
             </div>
             {error && <ErrorNote message={error} />}
           </section>

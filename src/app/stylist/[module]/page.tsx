@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CheckIcon } from "@/components/Icons";
+import { useAuth } from "@/components/AuthProvider";
 import { BackToMyStyle } from "@/components/BackToMyStyle";
 import { ShareIcon } from "@/components/ShareLooks";
 import { CreditsLine, refreshCredits } from "@/components/Credits";
@@ -127,6 +128,7 @@ export default function StudioModulePage() {
   const valid = isStudioModule(id);
   const mod = valid ? studioModule(id) : null;
   const { state, savePortrait } = useStudio();
+  const { user, refreshUser } = useAuth();
   // The photo can be changed right here (opened from the report, or when the AI couldn't read it).
   const [changingPhoto, setChangingPhoto] = useState(false);
   const [photoProblem, setPhotoProblem] = useState(false);
@@ -232,6 +234,8 @@ export default function StudioModulePage() {
       if (!res.ok || !data.report) throw new Error(data.error ?? "This analysis couldn't be made. Please try again.");
       requestId.current = null;
       refreshCredits();
+      // The first analysis ends the guided first steps: the app bar comes back.
+      if (user?.onboarded === false) void refreshUser();
       await load();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {

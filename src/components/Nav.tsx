@@ -202,7 +202,8 @@ export function Nav() {
 
   if (pathname === "/login") return null;
   // The welcome steps (onboarding): only the Virm name and the person's photo menu, nothing to wander off to.
-  const onboarding = pathname === "/welcome";
+  // Until the guided first steps are done (or skipped), on every page they lead to.
+  const onboarding = pathname === "/welcome" || user?.onboarded === false;
 
   return (
     <header className="site-nav sticky top-0 z-30 border-b border-black/[0.06] backdrop-blur-xl">
@@ -263,7 +264,7 @@ export function MobileTabBar() {
   const pathname = usePathname();
   const { user } = useAuth();
   // Not on the login page, nor during the welcome steps (onboarding).
-  if (!user || pathname === "/login" || pathname === "/welcome") return null;
+  if (!user || pathname === "/login" || pathname === "/welcome" || user.onboarded === false) return null;
   const current = sectionFor(pathname);
 
   return (

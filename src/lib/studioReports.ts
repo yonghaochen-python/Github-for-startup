@@ -182,6 +182,8 @@ export async function generateReport(
       },
     });
     await pruneHistory(userId, module);
+    // The first analysis made ends the guided first steps (onboarding), if they were still in them.
+    await prisma.user.updateMany({ where: { id: userId, onboardedAt: null }, data: { onboardedAt: new Date() } }).catch(() => {});
     return toStored(done)!;
   } catch (err) {
     await prisma.studioReport.update({ where: { id: row.id }, data: { status: "failed", finishedAt: new Date() } }).catch(() => {});
