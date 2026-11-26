@@ -28,6 +28,9 @@ export default defineConfig({
       DECART_API_KEY: bindings.secret(),
       // Social feed: everyone may post (admins always can; set to "0" to limit posting to testers again).
       POSTING_OPEN: bindings.text("1"),
+      // AI Stylist on a computer running the app locally: STYLIST_REAL_AI=1 in .env makes real (paid) analyses for
+      // testing (read here, since the app only sees what's listed). No effect on the live site: it always makes real ones.
+      STYLIST_REAL_AI: bindings.text(process.env.STYLIST_REAL_AI === "1" ? "1" : "0"),
       // Billing (Stripe). All secrets, so billing stays off anywhere they aren't set; BILLING_ENABLED=1 turns it on.
       STRIPE_SECRET_KEY: bindings.secret(),
       STRIPE_WEBHOOK_SECRET: bindings.secret(),
