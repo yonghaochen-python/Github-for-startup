@@ -187,6 +187,13 @@ export default function StudioPage() {
   const [addOnOpen, setAddOnOpen] = useState(() => searchParams.get("add") === "1" || searchParams.get("add") === "photo");
   // ?add=photo (welcome steps, Explore My Wardrobe): Add clothes finds the pieces in their own saved Studio photo.
   const [addFromPhoto] = useState(() => searchParams.get("add") === "photo");
+  // Read once: taken out of the address right away, so a reload never finds the clothes (a paid AI call) again.
+  useEffect(() => {
+    if (!addFromPhoto) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("add");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [addFromPhoto]);
   // Computers: photos dropped on the closet panel (My Closet opens with Add clothes reading them).
   const [dropFiles, setDropFiles] = useState<File[] | undefined>(undefined);
   const [filesOver, setFilesOver] = useState(false);

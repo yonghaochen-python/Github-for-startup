@@ -22,7 +22,7 @@ type ReviewItem = ClothingAttributes & {
   photoIndex: number;
   boundingBox: BoundingBox;
   previewUrl: string;
-  /** ✦ Enhance with AI after saving (chosen per piece; off unless ticked). */
+  /** ✦ Enhance with AI after saving (on for every piece unless the person turns it off). */
   enhance?: boolean;
 };
 
@@ -173,6 +173,7 @@ function newManualItem(photoIndex: number): ReviewItem {
     brand: "",
     boundingBox: { x: 0, y: 0, width: 1, height: 1 },
     previewUrl: "",
+    enhance: true,
   };
 }
 
@@ -207,6 +208,15 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
   const [leftOut, setLeftOut] = useState(0);
   /** The piece whose picture is being picked on the photo, if any. */
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** Pieces whose details (brand, kind, color, material…) are open; closed by default to keep the review simple. */
+  const [openDetails, setOpenDetails] = useState<Set<string>>(new Set());
+  const toggleDetails = (localId: string) =>
+    setOpenDetails((prev) => {
+      const next = new Set(prev);
+      if (next.has(localId)) next.delete(localId);
+      else next.add(localId);
+      return next;
+    });
   const photoRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [dragBox, setDragBox] = useState<BoundingBox | null>(null);
@@ -274,7 +284,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
         }
         const { name: _name, boundingBox, ...attrs } = item;
         void _name;
-        return { ...attrs, localId: crypto.randomUUID(), photoIndex, boundingBox, previewUrl } as ReviewItem;
+        return { ...attrs, localId: crypto.randomUUID(), photoIndex, boundingBox, previewUrl, enhance: true } as ReviewItem;
       })
     );
     return { photo: { url: data.imageUrl, img }, items, leftOut: found.length - detected.length };
@@ -723,10 +733,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                 <p className="text-sm font-medium text-[#29343a]">
                   {items.length} item{items.length === 1 ? "" : "s"} detected
                 </p>
-                <p className="mb-3 mt-0.5 text-[12.5px] text-[#5d6874]">
-                  Photos can be misleading: change the material or color if it isn&apos;t right (and add the fabric to the name, like &ldquo;linen
-                  shirt&rdquo;, so try-ons show it).
-                </p>
+                <div className="mb-3" />
                 <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {items.map((item, i) => (
                     <div key={item.localId} data-tip={i === 0 ? "add-item" : undefined} className="relative rounded-[18px] bg-[#f4f5f6] p-3">
@@ -773,18 +780,20 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                             placeholder="Item name / description"
                             className="w-full rounded-[10px] bg-white shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)] px-2 py-1.5 text-sm text-[#29343a]"
                           />
-                          <input
-                            type="text"
-                            value={item.brand ?? ""}
-                            onChange={(e) => updateItem(item.localId, { brand: e.target.value })}
-                            placeholder="Brand (optional)"
-                            aria-label="Brand"
-                            maxLength={60}
-                            className="mt-1.5 w-full rounded-[10px] bg-white shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)] px-2 py-1.5 text-xs text-[#29343a]"
-                          />
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      {/* The details, only when asked for. */}
+                      {openDetails.has(item.localId) && (
+                      <div className="mb-2 grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={item.brand ?? ""}
+                          onChange={(e) => updateItem(item.localId, { brand: e.target.value })}
+                          placeholder="Brand (optional)"
+                          aria-label="Brand"
+                          maxLength={60}
+                          className="col-span-2 w-full rounded-[10px] bg-white shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)] px-2 py-1.5 text-xs text-[#29343a]"
+                        />
                         <select
                           value={item.category}
                           onChange={(e) => updateItem(item.localId, { category: e.target.value as ClothingAttributes["category"] })}
@@ -844,18 +853,29 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                           ))}
                         </select>
                       </div>
-                      {/* Optional: a clean, flat product-style picture made by AI after saving (uses 1 enhancement). */}
-                      <button
-                        type="button"
-                        onClick={() => updateItem(item.localId, { enhance: !item.enhance })}
-                        aria-pressed={Boolean(item.enhance)}
-                        title="Remake it as a clean, flat product photo with AI after saving (uses 1 enhancement)"
-                        className={`mt-2 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] font-semibold ${
-                          item.enhance ? "chip-on bg-[#121821] text-white" : "bg-white text-[#29343a] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)]"
-                        }`}
-                      >
-                        {item.enhance ? "✓" : "✦"} Enhance with AI
-                      </button>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {/* On for every piece: a clean, flat product-style picture made by AI after saving (1 enhancement each). */}
+                        <button
+                          type="button"
+                          onClick={() => updateItem(item.localId, { enhance: !item.enhance })}
+                          aria-pressed={Boolean(item.enhance)}
+                          title="Remake it as a clean, flat product photo with AI after saving (uses 1 enhancement)"
+                          className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] font-semibold ${
+                            item.enhance ? "chip-on bg-[#121821] text-white" : "bg-white text-[#29343a] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)]"
+                          }`}
+                        >
+                          {item.enhance ? "✓" : "✦"} Enhance with AI
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleDetails(item.localId)}
+                          aria-expanded={openDetails.has(item.localId)}
+                          className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11.5px] font-semibold text-[#29343a] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)]"
+                        >
+                          Details <span aria-hidden className={`inline-block transition-transform ${openDetails.has(item.localId) ? "rotate-180" : ""}`}>⌄</span>
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
