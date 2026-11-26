@@ -91,20 +91,77 @@ export function drawMakeup(target: HTMLCanvasElement, prepared: MakeupCanvas, lo
     ctx.restore();
   }
 
-  if (look.lip) {
-    // The lips only (the mouth opening is left out), softened at the edges, multiplied so the lip texture shows.
-    ctx.save();
-    ctx.beginPath();
-    path(ctx, points, OUTER_LIPS, w, h);
-    path(ctx, points, INNER_LIPS, w, h);
-    ctx.filter = `blur(${Math.max(1, faceWidth * 0.006)}px)`;
-    ctx.globalCompositeOperation = "multiply";
-    ctx.globalAlpha = 0.75;
-    ctx.fillStyle = look.lip;
-    ctx.fill("evenodd");
-    ctx.globalCompositeOperation = "soft-light";
-    ctx.globalAlpha = 0.35;
-    ctx.fill("evenodd");
-    ctx.restore();
+  if (look.lip) paintLips(ctx, base, points, look.lip, faceWidth);
+}
+
+const hexRgb = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.replace("#", "").slice(0, 6), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const lumaOf = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+/**
+ * The lips in the chosen shade itself: each lip pixel takes the shade's color, made lighter or darker by how light
+ * that spot of the real lip is (so shine, creases and shadow stay), blended in through a soft-edged mask. Laying the
+ * color over the lips (multiplying) would mix it with their natural red: a plum would show as a dark red.
+ */
+function paintLips(ctx: CanvasRenderingContext2D, base: ImageData, points: NormalizedLandmark[], lip: string, faceWidth: number) {
+  const w = base.width;
+  const h = base.height;
+  const xs = OUTER_LIPS.map((id) => points[id].x * w);
+  const ys = OUTER_LIPS.map((id) => points[id].y * h);
+  const pad = Math.ceil(faceWidth * 0.03);
+  const x0 = Math.max(0, Math.floor(Math.min(...xs)) - pad);
+  const y0 = Math.max(0, Math.floor(Math.min(...ys)) - pad);
+  const x1 = Math.min(w, Math.ceil(Math.max(...xs)) + pad);
+  const y1 = Math.min(h, Math.ceil(Math.max(...ys)) + pad);
+  const bw = x1 - x0;
+  const bh = y1 - y0;
+  if (bw < 2 || bh < 2) return;
+
+  // The lip shape (mouth opening left out), softened at the edges.
+  const mask = document.createElement("canvas");
+  mask.width = bw;
+  mask.height = bh;
+  const m = mask.getContext("2d", { willReadFrequently: true })!;
+  m.translate(-x0, -y0);
+  m.filter = `blur(${Math.max(1, faceWidth * 0.006)}px)`;
+  m.beginPath();
+  path(m, points, OUTER_LIPS, w, h);
+  path(m, points, INNER_LIPS, w, h);
+  m.fillStyle = "#fff";
+  m.fill("evenodd");
+  const alpha = m.getImageData(0, 0, bw, bh).data;
+
+  // How light the lips are on average, so each spot can be lighter or darker than that.
+  const src = base.data;
+  let sum = 0;
+  let count = 0;
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      const a = alpha[(y * bw + x) * 4 + 3];
+      if (a < 128) continue;
+      const i = ((y0 + y) * w + (x0 + x)) * 4;
+      sum += lumaOf(src[i], src[i + 1], src[i + 2]);
+      count++;
+    }
   }
+  if (!count) return;
+  const mean = Math.max(1, sum / count);
+  const [r, g, b] = hexRgb(lip);
+
+  const out = ctx.getImageData(x0, y0, bw, bh);
+  const d = out.data;
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      const k = (y * bw + x) * 4;
+      const a = (alpha[k + 3] / 255) * 0.85;
+      if (a <= 0) continue;
+      const shade = Math.max(0.55, Math.min(1.5, lumaOf(d[k], d[k + 1], d[k + 2]) / mean));
+      d[k] = d[k] * (1 - a) + Math.min(255, r * shade) * a;
+      d[k + 1] = d[k + 1] * (1 - a) + Math.min(255, g * shade) * a;
+      d[k + 2] = d[k + 2] * (1 - a) + Math.min(255, b * shade) * a;
+    }
+  }
+  ctx.putImageData(out, x0, y0);
 }
