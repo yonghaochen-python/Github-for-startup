@@ -213,33 +213,41 @@ export function ClosetView({
   const [enhancingNew, setEnhancingNew] = useState<Set<string>>(new Set());
 
   /**
-   * New pieces, while the closet is shown: their backgrounds are removed (free, on the device; if the person keeps
-   * that on), then only the pieces they ticked ✦ Enhance with AI are remade, laid flat like a brand's product photo,
-   * and that picture is shown (the original stays: the ✦ on the piece switches back). Within the monthly
-   * enhancements; when they're used up, or the AI turns a photo down, or its colors drift too far from the real piece,
-   * the piece keeps its free cut-out. Saving a piece never needs Enhance.
+   * New pieces, while the closet is shown. Pieces with ✦ Enhance with AI on (the default for clothes found in a photo)
+   * are remade by AI from their original picture, laid flat like a brand's product photo, worn or folded as they were
+   * (the original stays: the ✦ on the piece switches back). The others get the free background removal (if the person
+   * keeps that on). A piece the AI turns down, or after the monthly enhancements run out, or whose colors drift too far
+   * from the real piece, gets the free background removal instead. Saving a piece never needs Enhance.
    */
   async function cleanUpNew(added: ClothingItem[], enhanceIds: string[] = []) {
-    const latest = new Map(added.map((i) => [i.id, i]));
-    if (removeBackgroundPreferred()) {
-      added.forEach((i) => markWorking(i.id, true));
-      await removeBackgroundsAfterAdding(added, (updated) => {
-        latest.set(updated.id, updated);
-        replaceItem(updated);
-      });
-      added.forEach((i) => markWorking(i.id, false));
-    }
     const chosen = new Set(enhanceIds);
-    for (const item of [...latest.values()].filter((i) => chosen.has(i.id))) {
+    const plain = added.filter((i) => !chosen.has(i.id));
+    const cutOut = async (pieces: ClothingItem[]) => {
+      if (!pieces.length || !removeBackgroundPreferred()) return;
+      pieces.forEach((i) => markWorking(i.id, true));
+      await removeBackgroundsAfterAdding(pieces, replaceItem);
+      pieces.forEach((i) => markWorking(i.id, false));
+    };
+    await cutOut(plain);
+    const notRemade: ClothingItem[] = [];
+    let usedUp = false;
+    for (const item of added.filter((i) => chosen.has(i.id))) {
+      if (usedUp) {
+        notRemade.push(item);
+        continue;
+      }
       setEnhancingNew((prev) => new Set(prev).add(item.id));
       try {
         const made = await previewEnhancement(item, "flat");
-        // Practice mode (nothing sent, the picture is unchanged) and colors far off the real piece: not kept.
+        // Kept only when real and true to the piece's colors; otherwise it gets the free cut-out below.
+        // (Practice mode, on a computer running the app locally, changes nothing.)
         if (!made.practice && (made.drift === null || made.drift <= DRIFT_WARNING)) replaceItem(await keepEnhancement(item, made.png));
+        else notRemade.push(item);
         URL.revokeObjectURL(made.url);
       } catch (err) {
-        // Used up for this month: the rest keep their free cut-outs too.
-        if ((err as { code?: string }).code === "limit") break;
+        notRemade.push(item);
+        // Used up for this month: the rest get the free cut-out.
+        if ((err as { code?: string }).code === "limit") usedUp = true;
       } finally {
         setEnhancingNew((prev) => {
           const next = new Set(prev);
@@ -249,6 +257,7 @@ export function ClosetView({
       }
     }
     setEnhancingNew(new Set());
+    await cutOut(notRemade);
   }
 
   // Pieces removed but still in their Undo time: deleted for real when it runs out, or right away if the page is left.

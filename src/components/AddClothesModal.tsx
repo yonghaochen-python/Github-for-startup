@@ -855,12 +855,12 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                       </div>
                       )}
                       <div className="flex flex-wrap items-center gap-2">
-                        {/* On for every piece: a clean, flat product-style picture made by AI after saving (1 enhancement each). */}
+                        {/* On for every piece: AI remakes it (worn or folded in the photo) as a clean, flat product picture after saving. */}
                         <button
                           type="button"
                           onClick={() => updateItem(item.localId, { enhance: !item.enhance })}
                           aria-pressed={Boolean(item.enhance)}
-                          title="Remake it as a clean, flat product photo with AI after saving (uses 1 enhancement)"
+                          title="AI remakes it from your photo, worn or folded, as a clean flat product photo (uses 1 enhancement)"
                           className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] font-semibold ${
                             item.enhance ? "chip-on bg-[#121821] text-white" : "bg-white text-[#29343a] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)]"
                           }`}
