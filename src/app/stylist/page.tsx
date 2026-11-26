@@ -12,10 +12,12 @@ import { portraitUrl, useStudio } from "@/components/studio/useStudio";
 import { STUDIO_MODULES, portraitReadiness, studioModule, type StudioModuleId } from "@/lib/studioModules";
 import { Tips, type Tip } from "@/components/Tips";
 
+/** New accounts' first walkthrough of the AI Stylist (once per account). */
 const STYLIST_TIPS: Tip[] = [
-  { target: '[data-tip="stylist-photo"]', text: "Use a clear photo of your face and shoulders. Change it here." },
-  { target: 'section[aria-label="Analyses"] li', text: "Open any analysis. Each new one uses 1 photo credit." },
-  { target: '.site-nav [data-tip="more"], .site-nav [data-tip="account"]', text: "Your reports are saved in Saved Looks." },
+  { target: 'ol[aria-label="Steps"]', text: "Your consultation in three steps: your photo, your colors, then the rest." },
+  { target: '[data-tip="stylist-next"]', text: "Your next step is always here. Press Start and it begins." },
+  { target: '[data-tip="stylist-photo"]', text: "Your photo of your face. Change it anytime for a better reading." },
+  { target: 'section[aria-label="Analyses"] li', text: "All four analyses. Open any one, in any order." },
 ];
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -63,7 +65,7 @@ export default function StylistPage() {
 
   return (
     <main className="flex-1 pb-20">
-      {photoReady && <Tips id="stylist" tips={STYLIST_TIPS} delay={1200} />}
+      {state && <Tips id="stylist" tips={STYLIST_TIPS} delay={1200} account />}
       <PageShell className="pt-5 sm:pt-8">
         <BackToMyStyle className="mb-4" />
         <h1 className="font-display text-[40px] font-normal leading-[0.95] tracking-[-1.2px] text-[#121821] sm:text-[60px]">
@@ -148,7 +150,7 @@ export default function StylistPage() {
                     </div>
                   </div>
 
-                  <div className="min-w-0 flex-1 border-t border-black/[0.06] pt-5 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+                  <div data-tip="stylist-next" className="min-w-0 flex-1 border-t border-black/[0.06] pt-5 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
                     {making ? (
                       <Link href={`/stylist/${making}`} className="group flex items-center gap-4" role="status">
                         <span className="h-9 w-9 shrink-0 animate-spin rounded-full border-[3px] border-[#e3e7eb] border-t-[#b06f4f]" aria-hidden />

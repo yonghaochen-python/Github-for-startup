@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useAuth } from "@/components/AuthProvider";
 
 /**
  * First-visit tips: a small bubble beside the thing to tap, with a soft ring around it. Each page's tips show on at
- * most two visits, and end for good once gone through (Got it) or skipped twice (remembered in this browser);
+ * most two visits, and end for good once gone through (Got it) or skipped twice (remembered in this browser).
+ * Studio's and the AI Stylist's walkthroughs are for new accounts only, once per account (the account prop);
  * "Show tips again" in Profile brings them back. A step whose target
  * isn't on the page (e.g. no saved looks yet) is skipped.
  */
@@ -44,8 +46,21 @@ function seen(id: string): boolean {
   return r.done || r.shown >= MAX_SHOWS || r.skips >= MAX_SKIPS;
 }
 
-/** Clears every page's tips record so they show again. */
+/** Account walkthroughs closed during this visit (the account's list refreshes on the next sign-in or reload). */
+const closedThisVisit = new Set<string>();
+
+/**
+ * Whether an account walkthrough (Studio, AI Stylist) is still to show: only new accounts get them, once (lib/tours).
+ */
+export function useTourPending(id: string): boolean {
+  const { user } = useAuth();
+  return Boolean(user?.tours?.includes(id)) && !closedThisVisit.has(id);
+}
+
+/** Clears every page's tips record so they show again (and brings back this account's walkthroughs). */
 export function resetTips() {
+  closedThisVisit.clear();
+  fetch("/api/me/tours", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reset: true }) }).catch(() => {});
   try {
     Object.keys(localStorage)
       .filter((k) => k.startsWith(KEY_PREFIX))
@@ -84,22 +99,29 @@ function scrollBox(el: Element): Element | null {
 const inFixedBar = (el: Element) => Boolean(el.closest(".site-nav, .site-tabbar"));
 const GAP = 12;
 
-export function Tips({ id, tips, delay = 900 }: { id: string; tips: Tip[]; delay?: number }) {
+/**
+ * account: a walkthrough for new accounts only, shown once per account on any device (Studio, AI Stylist; see
+ * lib/tours). Otherwise: first-visit tips remembered in this browser.
+ */
+export function Tips({ id, tips, delay = 900, account = false }: { id: string; tips: Tip[]; delay?: number; account?: boolean }) {
   const [steps, setSteps] = useState<Tip[] | null>(null);
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const tourPending = useTourPending(id);
 
-  // After the page settles, keep only the tips whose targets exist, then start (once per device).
+  // After the page settles, keep only the tips whose targets exist, then start (once per device, or per account).
   useEffect(() => {
-    if (seen(id)) return;
+    if (account ? !tourPending : seen(id)) return;
     // Wait for the page's content (it may still be loading), up to a few seconds, then start with what's there.
     const started = Date.now();
     let timer = setTimeout(function check() {
       const present = tips.filter((t) => findTarget(t.target));
       if (present.length === tips.length || Date.now() - started > delay + 6000) {
         if (present.length) {
-          const r = readRecord(id);
-          writeRecord(id, { ...r, shown: r.shown + 1 });
+          if (!account) {
+            const r = readRecord(id);
+            writeRecord(id, { ...r, shown: r.shown + 1 });
+          }
           setSteps(present);
         }
         return;
@@ -107,7 +129,7 @@ export function Tips({ id, tips, delay = 900 }: { id: string; tips: Tip[]; delay
       timer = setTimeout(check, 300);
     }, delay);
     return () => clearTimeout(timer);
-  }, [id, tips, delay]);
+  }, [id, tips, delay, account, tourPending]);
 
   const step = steps?.[index];
 
@@ -145,11 +167,17 @@ export function Tips({ id, tips, delay = 900 }: { id: string; tips: Tip[]; delay
   /** Finished (Got it): done for good. Skipped (Skip or Escape): counted; two Skips end them for good. */
   const close = useCallback(
     (how: "done" | "skip") => {
-      const r = readRecord(id);
-      writeRecord(id, how === "done" ? { ...r, done: true } : { ...r, skips: r.skips + 1 });
+      if (account) {
+        // Once per account: finished or skipped, it's over (on every device).
+        closedThisVisit.add(id);
+        fetch("/api/me/tours", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});
+      } else {
+        const r = readRecord(id);
+        writeRecord(id, how === "done" ? { ...r, done: true } : { ...r, skips: r.skips + 1 });
+      }
       setSteps(null);
     },
-    [id]
+    [id, account]
   );
 
   useEffect(() => {

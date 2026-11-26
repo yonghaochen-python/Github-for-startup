@@ -23,6 +23,8 @@ export type CurrentUser = {
   isAdmin?: boolean;
   /** False until the welcome steps are done or skipped (new accounts only). */
   onboarded?: boolean;
+  /** First-time walkthroughs still to show this account (new accounts only; see lib/tours). */
+  tours?: string[];
 };
 type AuthStatus = "loading" | "signedOut" | "signedIn" | "unavailable";
 

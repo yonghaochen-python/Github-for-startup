@@ -32,7 +32,7 @@ import { CreditsLine, refreshCredits } from "@/components/Credits";
 import { LIVE_SHOP_KEY, SHOP_OUTFIT_KEY, isRetiredDemo, shopPiece, type TrayItem } from "@/lib/shopCatalog";
 import { readShopTryOns } from "@/lib/shopWishlist";
 import { TRY_POST_KEY, type TryPostHandoff } from "@/lib/postRules";
-import { Tips, tipsSeen, type Tip } from "@/components/Tips";
+import { Tips, useTourPending, type Tip } from "@/components/Tips";
 import { Feedback } from "@/components/Feedback";
 import { ClosetView, PIECE_DRAG_TYPE } from "@/components/closet/ClosetView";
 import { createPortal } from "react-dom";
@@ -43,11 +43,15 @@ const SAVE_SHARE_TIPS: Tip[] = [
   { target: '[data-tip="studio-share"]', text: "Tap the arrow to share. Pick up to 4 looks, then press Share and friends can vote." },
 ];
 
+/** New accounts' first walkthrough of the mirror (once per account; steps not on screen are skipped). */
 const STUDIO_TIPS: Tip[] = [
-  { target: '[data-tip="studio-theme"]', text: "Type a theme for ideas, or press Style it for 3 new picks below." },
-  { target: '[data-tip="studio-closet"]', text: "Tap to add. Tap again to take it off." },
-  { target: '[data-tip="studio-tryon"]', text: "Try it on. The bookmark on the picture saves the look." },
-  { target: '[data-tip="studio-mycloset"]', text: "Your closet: add clothes, or tap a piece to wear it." },
+  { target: '[data-tip="studio-mirror"]', text: "This is your mirror. What you put on shows here, on your own photo." },
+  { target: '[aria-label="How to try it on"]', text: "Photo tries looks on your picture. Live uses your camera." },
+  { target: '[data-tip="studio-closet"]', text: "Your clothes. Tap one to put it on, tap again to take it off." },
+  { target: '[data-tip="studio-mycloset"]', text: "Your whole closet: add clothes or pick a piece." },
+  { target: '[data-tip="studio-theme"]', text: "Need ideas? Type a theme, or press Style it." },
+  { target: '[data-tip="studio-tryon"]', text: "Try it on to see the look on you." },
+  { target: '[aria-label^="Mirror mode: ask"]', text: "Ask Virm, your stylist, how this look works on you." },
 ];
 
 /** The closet tabs, in the order people dress. */
@@ -193,6 +197,8 @@ export default function StudioPage() {
   // Phones: what shows under the mirror. Outfit = the picks and Try On; Closet = My Closet, right on the page.
   // Mirror mode: the mirror full screen with the stylist chat over it (no closet or outfit panels).
   const [mirrorMode, setMirrorMode] = useState(false);
+  // Save and Share's walkthrough waits until the mirror's own has been seen.
+  const studioTourPending = useTourPending("studio");
   const [phonePanel, setPhonePanel] = useState<"outfit" | "closet">(() => (searchParams.get("closet") === "1" && isPhone() ? "closet" : "outfit"));
   useEffect(() => {
     if (!addOnOpen || !(closetOpen || phonePanel === "closet")) return;
@@ -976,10 +982,10 @@ export default function StudioPage() {
       )}
       <PageShell className="max-w-[1440px]! pt-6 sm:pt-8">
         <h1 className="sr-only">Studio</h1>
-        <Tips id="studio" tips={STUDIO_TIPS} />
+        <Tips id="studio" tips={STUDIO_TIPS} account />
         {/* Save and Share only appear once there's a look, so their tips wait for it (shown once, like the others). */}
-        {pieces.length > 0 && !trying && (picture || outfitOnly) && tipsSeen("studio") && (
-          <Tips id="studio-save-share" tips={SAVE_SHARE_TIPS} delay={1200} />
+        {pieces.length > 0 && !trying && (picture || outfitOnly) && !studioTourPending && (
+          <Tips id="studio-save-share" tips={SAVE_SHARE_TIPS} delay={1200} account />
         )}
 
         {/* One row above the mirror: Photo | Live, the theme box, and the way back to Shopping. On phones with the photo
@@ -1107,6 +1113,7 @@ export default function StudioPage() {
             ) : (
               <div
                 ref={mirrorRef}
+                data-tip="studio-mirror"
                 className={`${mirrorFrame} grid bg-[linear-gradient(180deg,#f9f8f5_0%,#eeece7_100%)] max-md:aspect-auto max-md:h-[62dvh] max-md:max-h-none max-md:min-h-[380px] ${
                   pieces.length
                     ? "grid-cols-[minmax(84px,26%)_minmax(0,1fr)] md:grid-cols-[minmax(170px,26%)_minmax(0,1fr)_minmax(210px,24%)]"
