@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CheckIcon } from "@/components/Icons";
 import { BackToMyStyle } from "@/components/BackToMyStyle";
 import { ShareIcon } from "@/components/ShareLooks";
@@ -137,6 +137,10 @@ export default function StudioModulePage() {
   const [cardBusy, setCardBusy] = useState(false);
   // One id per press of Analyze, so a repeated request is answered once, never made twice.
   const requestId = useRef<string | null>(null);
+  // Opened from Start on the AI Stylist page (?start=1): the analysis begins by itself, once.
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const autoStarted = useRef(false);
 
   async function load(reportId?: string) {
     const res = await fetch(`/api/studio/reports/${id}${reportId ? `?id=${reportId}` : ""}`).catch(() => null);
@@ -149,6 +153,17 @@ export default function StudioModulePage() {
     if (valid) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mod
   }, [id, valid]);
+
+  useEffect(() => {
+    if (searchParams.get("start") !== "1" || autoStarted.current || !loaded || !state) return;
+    autoStarted.current = true;
+    router.replace(`/stylist/${id}`, { scroll: false });
+    const current = state.portrait;
+    const ready = Boolean(current) && portraitReadiness(current?.checks ?? null).ready;
+    const made = loaded.report && (!loaded.report.portraitVersion || loaded.report.portraitVersion === current?.version);
+    if (ready && !made && !loaded.generating) setTimeout(() => void analyze(), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the report and photo have loaded
+  }, [loaded, state]);
 
   // Being made elsewhere (a new photo, or before the page was left): check back until it's ready.
   const waiting = Boolean(loaded?.generating) && !busy;
