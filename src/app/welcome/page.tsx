@@ -75,7 +75,7 @@ export default function WelcomePage() {
               </h1>
               <div className="mt-6 hidden lg:block">
                 <button onClick={() => setScreen("skip")} className={`${btnText} text-[#5d6874]`}>
-                  Skip the photo for now
+                  Skip photo
                 </button>
               </div>
             </div>
@@ -91,10 +91,10 @@ export default function WelcomePage() {
                       onClick={() => setScreen("paths")}
                       className="btn-tactile min-h-[48px] rounded-full bg-[#121821] px-6 py-3 text-[14px] font-semibold text-white hover:bg-[#2a3542]"
                     >
-                      Use this photo
+                      Use photo
                     </button>
                     <button onClick={() => setNewPhoto(true)} className={btnText}>
-                      Take a new one
+                      New photo
                     </button>
                   </div>
                 </div>
@@ -108,9 +108,9 @@ export default function WelcomePage() {
                 />
               )}
               {/* On phones, under the photo (the photo comes first). */}
-              <div className="mt-6 text-center lg:hidden">
+              <div className="mt-3 text-center lg:hidden">
                 <button onClick={() => setScreen("skip")} className={`${btnText} text-[#5d6874]`}>
-                  Skip the photo for now
+                  Skip photo
                 </button>
               </div>
             </div>
@@ -141,8 +141,8 @@ export default function WelcomePage() {
           <section className="max-w-2xl">
             <h1 className="font-display text-[34px] leading-[1] tracking-[-0.8px] text-[#121821] sm:text-[48px]">Look around first</h1>
             <div className="mt-7 grid gap-4 sm:grid-cols-2">
-              <PathCard title="Use sample clothes" disabled={busy} onClick={() => finish("skip", "/studio", true)} />
-              <PathCard title="Start with an empty closet" disabled={busy} onClick={() => finish("skip", "/studio")} />
+              <PathCard title="Sample clothes" disabled={busy} onClick={() => finish("skip", "/studio", true)} />
+              <PathCard title="Empty closet" disabled={busy} onClick={() => finish("skip", "/studio")} />
             </div>
             {error && <ErrorNote message={error} />}
           </section>
