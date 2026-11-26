@@ -76,9 +76,11 @@ export default function WelcomePage() {
               </h1>
               <p className="mt-5 text-[16px] leading-relaxed text-[#4f5b66]">Start with a photo and discover a new way to explore your personal style.</p>
               <p className="mt-6 text-[13px] text-[#5d6874]">A full-length photo of you: your whole outfit, shoes too if you can, in good light.</p>
-              <button onClick={() => setScreen("skip")} className={`${btnText} mt-6 hidden text-[#5d6874] lg:inline-flex`}>
-                Skip the photo for now
-              </button>
+              <div className="mt-6 hidden lg:block">
+                <button onClick={() => setScreen("skip")} className={`${btnText} text-[#5d6874]`}>
+                  Skip the photo for now
+                </button>
+              </div>
             </div>
             <div className="min-w-0">
               {hasPhoto && !newPhoto ? (
@@ -109,9 +111,11 @@ export default function WelcomePage() {
                 />
               )}
               {/* On phones, under the photo (the photo comes first). */}
-              <button onClick={() => setScreen("skip")} className={`${btnText} mt-6 text-[#5d6874] lg:hidden`}>
-                Skip the photo for now
-              </button>
+              <div className="mt-6 text-center lg:hidden">
+                <button onClick={() => setScreen("skip")} className={`${btnText} text-[#5d6874]`}>
+                  Skip the photo for now
+                </button>
+              </div>
             </div>
           </section>
         )}
