@@ -113,8 +113,15 @@ export function Tips({ id, tips, delay = 900, account = false }: { id: string; t
   useEffect(() => {
     if (account ? !tourPending : seen(id)) return;
     // Wait for the page's content (it may still be loading), up to a few seconds, then start with what's there.
-    const started = Date.now();
+    let started = Date.now();
     let timer = setTimeout(function check() {
+      // Something the person is in the middle of (e.g. the clothes finder after the welcome steps): wait until it's
+      // closed, then start the walkthrough.
+      if (document.querySelector("[data-hold-tips]")) {
+        started = Date.now();
+        timer = setTimeout(check, 500);
+        return;
+      }
       const present = tips.filter((t) => findTarget(t.target));
       if (present.length === tips.length || Date.now() - started > delay + 6000) {
         if (present.length) {

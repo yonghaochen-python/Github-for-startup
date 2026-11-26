@@ -516,7 +516,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
   }
 
   return (
-    <div ref={overlayRef} className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#172027]/85 px-4 py-8">
+    <div ref={overlayRef} data-hold-tips className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#172027]/85 px-4 py-8">
       <div
         className="my-auto w-full max-w-2xl shrink-0 rounded-[24px] bg-white p-6 sm:p-8"
         style={{

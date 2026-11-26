@@ -57,25 +57,12 @@ export default function WelcomePage() {
   return (
     <main className="flex-1 pb-24">
       <PageShell className="pt-8 sm:pt-12">
-        {/* Where they are: the photo, then a way in. */}
-        <ol className="mb-6 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[2px]" aria-label="Steps">
-          <li className={screen === "photo" ? "text-[#b06f4f]" : "text-[#5d6874]"} aria-current={screen === "photo" ? "step" : undefined}>
-            1 · Your photo
-          </li>
-          <li className="h-px w-6 bg-[#c9d0d6]" aria-hidden />
-          <li className={screen !== "photo" ? "text-[#b06f4f]" : "text-[#5d6874]"} aria-current={screen !== "photo" ? "step" : undefined}>
-            2 · Your way in
-          </li>
-        </ol>
-
         {screen === "photo" && (
           <section className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
             <div className="max-w-xl">
               <h1 className="font-display text-[42px] leading-[0.98] tracking-[-1.2px] text-[#121821] sm:text-[64px]">
                 Welcome to VIRM. <span className="italic text-[#b06f4f]">Let&apos;s make your wardrobe yours.</span>
               </h1>
-              <p className="mt-5 text-[16px] leading-relaxed text-[#4f5b66]">Start with a photo and discover a new way to explore your personal style.</p>
-              <p className="mt-6 text-[13px] text-[#5d6874]">A full-length photo of you: your whole outfit, shoes too if you can, in good light.</p>
               <div className="mt-6 hidden lg:block">
                 <button onClick={() => setScreen("skip")} className={`${btnText} text-[#5d6874]`}>
                   Skip the photo for now
@@ -136,24 +123,9 @@ export default function WelcomePage() {
 
             {/* The two ways in, equally weighted. */}
             <div className="mt-8 grid gap-5 md:grid-cols-2">
-              <PathCard
-                icon={<SparkleIcon className="h-5 w-5" />}
-                title="Discover My Style"
-                text="Get to know your personal colors, style direction, and the looks that work with your wardrobe."
-                cta="Discover My Style"
-                disabled={busy}
-                onClick={() => finish("style", "/stylist")}
-              />
-              <PathCard
-                icon={<ClosetIcon className="h-5 w-5" />}
-                title="Explore VIRM First"
-                text="Skip the style consultation for now. Let VIRM identify the clothes in your photo and start building your digital closet."
-                cta="Explore My Wardrobe"
-                disabled={busy}
-                onClick={() => finish("wardrobe", "/studio?closet=1&add=photo")}
-              />
+              <PathCard icon={<SparkleIcon className="h-5 w-5" />} title="Discover My Style" disabled={busy} onClick={() => finish("style", "/stylist")} />
+              <PathCard icon={<ClosetIcon className="h-5 w-5" />} title="Explore My Wardrobe" disabled={busy} onClick={() => finish("wardrobe", "/studio?closet=1&add=photo")} />
             </div>
-            <p className="mt-5 text-center text-[12.5px] text-[#5d6874]">You can do the other anytime.</p>
             {error && <ErrorNote message={error} />}
           </section>
         )}
@@ -161,22 +133,9 @@ export default function WelcomePage() {
         {screen === "skip" && (
           <section className="max-w-2xl">
             <h1 className="font-display text-[34px] leading-[1] tracking-[-0.8px] text-[#121821] sm:text-[48px]">Look around first</h1>
-            <p className="mt-3 text-[15px] text-[#4f5b66]">Add your photo whenever you&apos;re ready. Until then:</p>
             <div className="mt-7 grid gap-4 sm:grid-cols-2">
-              <PathCard
-                title="Explore with sample clothes"
-                text="A small sample closet to try Studio and styling with. Remove it anytime."
-                cta="Use sample clothes"
-                disabled={busy}
-                onClick={() => finish("skip", "/studio", true)}
-              />
-              <PathCard
-                title="Start with an empty closet"
-                text="Add your own clothes when you're ready."
-                cta="Start empty"
-                disabled={busy}
-                onClick={() => finish("skip", "/studio")}
-              />
+              <PathCard title="Use sample clothes" disabled={busy} onClick={() => finish("skip", "/studio", true)} />
+              <PathCard title="Start with an empty closet" disabled={busy} onClick={() => finish("skip", "/studio")} />
             </div>
             <button onClick={() => setScreen("photo")} className={`${btnText} mt-6`}>
               ← Add my photo instead
@@ -189,19 +148,16 @@ export default function WelcomePage() {
   );
 }
 
-function PathCard({ icon, title, text, cta, onClick, disabled }: { icon?: React.ReactNode; title: string; text: string; cta: string; onClick: () => void; disabled?: boolean }) {
+function PathCard({ icon, title, onClick, disabled }: { icon?: React.ReactNode; title: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <div className="flex flex-col rounded-[24px] bg-white p-7 shadow-[0_1px_0_rgba(18,24,33,0.03),0_14px_36px_rgba(18,30,45,0.07)] sm:p-8">
-      {icon && <span className="mb-5 flex h-11 w-11 items-center justify-center rounded-full bg-[#f3ebe6] text-[#b06f4f]">{icon}</span>}
-      <h2 className="font-display text-[28px] leading-tight text-[#121821]">{title}</h2>
-      <p className="mt-2 flex-1 text-[14.5px] leading-relaxed text-[#4f5b66]">{text}</p>
-      <button
-        onClick={onClick}
-        disabled={disabled}
-        className="btn-tactile mt-6 inline-flex min-h-[48px] items-center justify-center gap-1.5 self-start rounded-full bg-[#121821] px-6 py-3 text-[14px] font-semibold text-white hover:bg-[#2a3542] disabled:opacity-50"
-      >
-        {cta} <ArrowRightIcon className="h-4 w-4" />
-      </button>
-    </div>
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="btn-tactile group flex items-center gap-4 rounded-[24px] bg-white p-6 text-left shadow-[0_1px_0_rgba(18,24,33,0.03),0_14px_36px_rgba(18,30,45,0.07)] hover:shadow-[0_1px_0_rgba(18,24,33,0.03),0_18px_44px_rgba(18,30,45,0.12)] disabled:opacity-50 sm:p-8"
+    >
+      {icon && <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#f3ebe6] text-[#b06f4f]">{icon}</span>}
+      <span className="min-w-0 flex-1 font-display text-[26px] leading-tight text-[#121821] sm:text-[30px]">{title}</span>
+      <ArrowRightIcon className="h-5 w-5 shrink-0 text-[#121821] transition-transform group-hover:translate-x-0.5" />
+    </button>
   );
 }

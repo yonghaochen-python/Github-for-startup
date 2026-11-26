@@ -39,19 +39,19 @@ import { createPortal } from "react-dom";
 import { Dialog } from "@/components/Dialog";
 
 const SAVE_SHARE_TIPS: Tip[] = [
-  { target: '[data-tip="studio-save"] button', text: "Love it? Tap the bookmark to save this look. It'll be in Saved Looks." },
-  { target: '[data-tip="studio-share"]', text: "Tap the arrow to share. Pick up to 4 looks, then press Share and friends can vote." },
+  { target: '[data-tip="studio-save"] button', text: "Save this look." },
+  { target: '[data-tip="studio-share"]', text: "Share with friends." },
 ];
 
 /** New accounts' first walkthrough of the mirror (once per account; steps not on screen are skipped). */
 const STUDIO_TIPS: Tip[] = [
-  { target: '[data-tip="studio-mirror"]', text: "This is your mirror. What you put on shows here, on your own photo." },
-  { target: '[aria-label="How to try it on"]', text: "Photo tries looks on your picture. Live uses your camera." },
-  { target: '[data-tip="studio-closet"]', text: "Your clothes. Tap one to put it on, tap again to take it off." },
-  { target: '[data-tip="studio-mycloset"]', text: "Your whole closet: add clothes or pick a piece." },
-  { target: '[data-tip="studio-theme"]', text: "Need ideas? Type a theme, or press Style it." },
-  { target: '[data-tip="studio-tryon"]', text: "Try it on to see the look on you." },
-  { target: '[aria-label^="Mirror mode: ask"]', text: "Ask Virm, your stylist, how this look works on you." },
+  { target: '[data-tip="studio-mirror"]', text: "Your mirror." },
+  { target: '[aria-label="How to try it on"]', text: "Your photo, or live camera." },
+  { target: '[data-tip="studio-closet"]', text: "Tap to put on. Tap again to take off." },
+  { target: '[data-tip="studio-mycloset"]', text: "Your closet." },
+  { target: '[data-tip="studio-theme"]', text: "Get outfit ideas." },
+  { target: '[data-tip="studio-tryon"]', text: "See it on you." },
+  { target: '[aria-label^="Mirror mode: ask"]', text: "Ask your stylist." },
 ];
 
 /** The closet tabs, in the order people dress. */

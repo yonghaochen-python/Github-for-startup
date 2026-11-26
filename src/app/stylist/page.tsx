@@ -14,10 +14,10 @@ import { Tips, type Tip } from "@/components/Tips";
 
 /** New accounts' first walkthrough of the AI Stylist (once per account). */
 const STYLIST_TIPS: Tip[] = [
-  { target: 'ol[aria-label="Steps"]', text: "Your consultation in three steps: your photo, your colors, then the rest." },
-  { target: '[data-tip="stylist-next"]', text: "Your next step is always here. Press Start and it begins." },
-  { target: '[data-tip="stylist-photo"]', text: "Your photo of your face. Change it anytime for a better reading." },
-  { target: 'section[aria-label="Analyses"] li', text: "All four analyses. Open any one, in any order." },
+  { target: 'ol[aria-label="Steps"]', text: "Your steps." },
+  { target: '[data-tip="stylist-next"]', text: "Your next step. Press Start." },
+  { target: '[data-tip="stylist-photo"]', text: "Your photo." },
+  { target: 'section[aria-label="Analyses"] li', text: "All your analyses." },
 ];
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -65,7 +65,8 @@ export default function StylistPage() {
 
   return (
     <main className="flex-1 pb-20">
-      {state && <Tips id="stylist" tips={STYLIST_TIPS} delay={1200} account />}
+      {/* After the guided first steps (photo, then colors), not during them. */}
+      {state && step >= 3 && <Tips id="stylist" tips={STYLIST_TIPS} delay={1200} account />}
       <PageShell className="pt-5 sm:pt-8">
         <BackToMyStyle className="mb-4" />
         <h1 className="font-display text-[40px] font-normal leading-[0.95] tracking-[-1.2px] text-[#121821] sm:text-[60px]">
@@ -122,7 +123,7 @@ export default function StylistPage() {
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-[2px] text-[#b06f4f]">Step 1</p>
                   <h2 className="mt-1 font-display text-[30px] leading-tight text-[#121821]">{portrait ? "Let's fix your photo" : "Add a photo of your face"}</h2>
-                  <p className="mb-4 mt-1 text-[14px] text-[#4f5b66]">Your stylist reads your colors and features from it.</p>
+                  <div className="mb-4" />
                   <PortraitControls portrait={portrait} savePortrait={savePortrait} removePortrait={removePortrait} />
                 </div>
               </section>
@@ -165,7 +166,6 @@ export default function StylistPage() {
                         <h2 className="mt-1 font-display text-[28px] leading-tight text-[#121821]">
                           {next === "color" ? "Find your colors" : studioModule(next).title}
                         </h2>
-                        <p className="mt-1 text-[14px] text-[#4f5b66]">{SHORT[next]}</p>
                         <Link
                           href={`/stylist/${next}?start=1`}
                           className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#121821] px-5 py-2.5 text-[14px] font-semibold text-white hover:bg-[#252d38]"
