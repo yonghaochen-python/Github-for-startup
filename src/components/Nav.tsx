@@ -201,13 +201,15 @@ export function Nav() {
   const subscribed = Boolean(useBillingStatus()?.subscribed);
 
   if (pathname === "/login") return null;
+  // The welcome steps (onboarding): only the Virm name and the person's photo menu, nothing to wander off to.
+  const onboarding = pathname === "/welcome";
 
   return (
     <header className="site-nav sticky top-0 z-30 border-b border-black/[0.06] backdrop-blur-xl">
       <div className="mx-auto flex h-[48px] w-full max-w-[1440px] items-center gap-3 px-4 sm:px-8 md:h-[54px] lg:gap-6">
         <Wordmark signedIn={Boolean(user)} />
 
-        {user && (
+        {user && !onboarding && (
           <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center justify-center gap-1 md:flex">
             {MAIN_TABS.map((tab) => {
               const { section, href, label } = tab;
@@ -231,7 +233,7 @@ export function Nav() {
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           {/* Plans, one tap away on every page; they open over the page instead of leaving it. */}
           {/* Not for Plus members (they manage Plus from Profile). */}
-          {user && !subscribed && (
+          {user && !subscribed && !onboarding && (
             <button
               onClick={() => setPlansOpen(true)}
               className="nav-upgrade min-h-[32px] rounded-full bg-[#121821] px-3.5 text-[12px] font-semibold text-white hover:bg-[#2a3542] md:min-h-[34px] md:px-4 md:text-[12.5px]"
@@ -260,7 +262,8 @@ export function Nav() {
 export function MobileTabBar() {
   const pathname = usePathname();
   const { user } = useAuth();
-  if (!user || pathname === "/login") return null;
+  // Not on the login page, nor during the welcome steps (onboarding).
+  if (!user || pathname === "/login" || pathname === "/welcome") return null;
   const current = sectionFor(pathname);
 
   return (

@@ -56,7 +56,17 @@ export default function WelcomePage() {
 
   return (
     <main className="flex-1 pb-24">
-      <PageShell className="pt-8 sm:pt-12">
+      <PageShell className="pt-4 sm:pt-6">
+        {/* Back, top left: to the photo from the next screens, or from a new photo to the one they had. Nothing to go
+            back to on the very first screen. */}
+        {(screen !== "photo" || (newPhoto && hasPhoto)) && (
+          <button
+            onClick={() => (screen !== "photo" ? setScreen("photo") : setNewPhoto(false))}
+            className="mb-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#3b4850] hover:text-[#121821]"
+          >
+            <span aria-hidden>←</span> Back
+          </button>
+        )}
         {screen === "photo" && (
           <section className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
             <div className="max-w-xl">
@@ -115,9 +125,6 @@ export default function WelcomePage() {
               </div>
               <div className="min-w-0 pb-1">
                 <h1 className="font-display text-[34px] leading-[1] tracking-[-0.8px] text-[#121821] sm:text-[48px]">Where would you like to start?</h1>
-                <button onClick={() => setScreen("photo")} className={`${btnText} mt-2 text-[#5d6874]`}>
-                  Change photo
-                </button>
               </div>
             </div>
 
@@ -137,9 +144,6 @@ export default function WelcomePage() {
               <PathCard title="Use sample clothes" disabled={busy} onClick={() => finish("skip", "/studio", true)} />
               <PathCard title="Start with an empty closet" disabled={busy} onClick={() => finish("skip", "/studio")} />
             </div>
-            <button onClick={() => setScreen("photo")} className={`${btnText} mt-6`}>
-              ← Add my photo instead
-            </button>
             {error && <ErrorNote message={error} />}
           </section>
         )}
