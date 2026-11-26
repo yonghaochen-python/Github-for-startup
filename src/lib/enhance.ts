@@ -98,7 +98,15 @@ export type EnhanceResult = {
   costMicros: number | null;
 };
 
-const practiceMode = () => (process.env.ENHANCE_PROVIDER ?? (isDevMode() ? "mock" : "bfl")) === "mock";
+/**
+ * Practice (no AI, no cost, the picture unchanged) on a computer running the app locally, unless ENHANCE_REAL=1 is set
+ * in .env to test real remakes there (each then costs what it does on the live site). ENHANCE_PROVIDER, when set, decides.
+ */
+const practiceMode = () => {
+  const provider = process.env.ENHANCE_PROVIDER;
+  if (provider) return provider === "mock";
+  return isDevMode() && process.env.ENHANCE_REAL !== "1";
+};
 
 /** Where a picture's result is kept: per person, by a fingerprint of the exact bytes plus the instruction version. */
 export function enhanceKey(userId: string, bytes: Uint8Array, mode: EnhanceMode = "tidy", about = ""): string {
