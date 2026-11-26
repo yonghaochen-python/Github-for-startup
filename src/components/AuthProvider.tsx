@@ -21,6 +21,8 @@ export type CurrentUser = {
   look: { version: string; outfitId: string } | null;
   /** Only shows/hides the Admin link; every admin page and request is checked again on the server. */
   isAdmin?: boolean;
+  /** False until the welcome steps are done or skipped (new accounts only). */
+  onboarded?: boolean;
 };
 type AuthStatus = "loading" | "signedOut" | "signedIn" | "unavailable";
 
@@ -149,10 +151,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (status === "signedOut" && !isPublicPath) router.replace(justLoggedOut.current ? "/" : "/login");
     if (status === "signedIn") {
       justLoggedOut.current = false;
-      if (pathname === "/login" || (pathname === "/" && openedAtHome.current)) router.replace("/studio");
+      // A new account starts with the welcome steps (once): from signing in, the first page or Studio. Links to
+      // anything else (a shared post, a profile, pricing) still open as they are.
+      if (user?.onboarded === false && (pathname === "/login" || pathname === "/" || pathname === "/studio")) router.replace("/welcome");
+      else if (pathname === "/login" || (pathname === "/" && openedAtHome.current)) router.replace("/studio");
     }
     if (status !== "loading" && status !== "unavailable") openedAtHome.current = false;
-  }, [status, isPublicPath, pathname, router]);
+  }, [status, isPublicPath, pathname, router, user?.onboarded]);
 
   const value = useMemo(
     () => ({ status, user, completeLogin, logout, refreshUser }),

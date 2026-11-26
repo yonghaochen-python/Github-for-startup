@@ -45,6 +45,8 @@ model User {
   canPost              Boolean   @default(false)
   /// Sign in with Google: Google's id for this person (set the first time they continue with Google).
   googleSub            String?   @unique
+  /// When the welcome steps were finished or skipped (null: show them). Existing accounts were marked at sign-up.
+  onboardedAt          DateTime?
 
   items    ClothingItem[]
   outfits  Outfit[]

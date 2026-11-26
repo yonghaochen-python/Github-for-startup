@@ -54,7 +54,7 @@ export function randomToken(): string {
   return toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
 }
 
-export type SessionUser = { id: string; email: string; displayName: string | null; selfieUrl: string | null; role: string };
+export type SessionUser = { id: string; email: string; displayName: string | null; selfieUrl: string | null; role: string; onboardedAt: Date | null };
 
 export async function createSession(userId: string): Promise<{ cookie: string; expiresAt: Date }> {
   const token = randomToken();
@@ -125,15 +125,15 @@ export async function getOrCreateDevUser(): Promise<SessionUser> {
   const existing = await prisma.user.findUnique({ where: { email: DEV_USER_EMAIL } });
   if (existing) {
     await touchActivity(existing.id, existing.lastActiveAt);
-    return { id: existing.id, email: existing.email, displayName: existing.displayName, selfieUrl: existing.selfieUrl, role: existing.role };
+    return { id: existing.id, email: existing.email, displayName: existing.displayName, selfieUrl: existing.selfieUrl, role: existing.role, onboardedAt: existing.onboardedAt };
   }
 
   const passwordHash = await hashPassword(randomToken());
-  const user = await prisma.user.create({ data: { email: DEV_USER_EMAIL, passwordHash } });
+  const user = await prisma.user.create({ data: { email: DEV_USER_EMAIL, passwordHash, onboardedAt: new Date() } });
   await prisma.clothingItem.createMany({
     data: SAMPLE_CLOSET.map((item) => ({ ...item, userId: user.id })),
   });
-  return { id: user.id, email: user.email, displayName: user.displayName, selfieUrl: user.selfieUrl, role: user.role };
+  return { id: user.id, email: user.email, displayName: user.displayName, selfieUrl: user.selfieUrl, role: user.role, onboardedAt: user.onboardedAt };
 }
 
 export async function getCurrentUser(request: Request): Promise<SessionUser | null> {
@@ -149,6 +149,7 @@ export async function getCurrentUser(request: Request): Promise<SessionUser | nu
         displayName: session.user.displayName,
         selfieUrl: session.user.selfieUrl,
         role: session.user.role,
+        onboardedAt: session.user.onboardedAt,
       };
     }
   }

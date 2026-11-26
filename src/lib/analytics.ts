@@ -69,6 +69,8 @@ export type EventName =
   | "plus_payment_failed"
   /** Landing page A/B test (see lib/landingTest): a browser saw A or B, tapped Try It Free / Create Account, signed up. */
   | LandingEventName
+  /** Onboarding: the welcome steps finished with Discover My Style, Explore My Wardrobe, or skipped. */
+  | `onboarding_${"style" | "wardrobe" | "skip"}`
   | `visit_${"home" | "discover" | "shop" | "closet" | "studio" | "stylist" | "tryon" | "saved" | "profile" | "planner"}`;
 
 export async function track(

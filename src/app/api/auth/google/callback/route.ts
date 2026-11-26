@@ -4,7 +4,6 @@ import { landingEvent } from "@/lib/landingTest";
 import { landingVariantFrom } from "@/lib/landingTestServer";
 import { prisma } from "@/lib/prisma";
 import { createSession, devSignedOutCookieHeader, hashPassword, randomToken, sessionCookieHeader } from "@/lib/auth";
-import { SAMPLE_CLOSET } from "@/lib/sampleCloset";
 import { cleanDisplayName } from "@/lib/displayName";
 import { FROM_PICK_COOKIE, readCookie } from "@/lib/picks";
 import { redeemInviteCode } from "@/lib/invites";
@@ -14,7 +13,7 @@ import { clearGoogleCookie, finishSignIn, readPending, sameState } from "@/lib/g
 /**
  * Back from Google. The same Google account always opens the same Virm account: found by Google's id, or (the first
  * time) by the email Google has verified, which links it; otherwise a new account is made, just like signing up with an
- * email (sample closet, invite code, counted as a sign-up). It has no password; one can be set with "Forgot password".
+ * email (invite code, counted as a sign-up; the welcome steps come next). It has no password; one can be set with "Forgot password".
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -55,7 +54,6 @@ export async function GET(request: Request) {
         },
         select: { id: true },
       });
-      await prisma.clothingItem.createMany({ data: SAMPLE_CLOSET.map((item) => ({ ...item, userId: made.id })) });
       user = made;
       created = true;
     }

@@ -25,6 +25,8 @@ export async function GET(request: Request) {
         photoVersion: savedPhoto,
         look,
         isAdmin: user.role === "admin",
+        // Not through the welcome steps yet (new accounts): the app opens them once.
+        onboarded: Boolean(user.onboardedAt),
       },
     },
     { headers: { "cache-control": "private, no-store" } }

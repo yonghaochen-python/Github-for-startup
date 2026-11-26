@@ -4,7 +4,6 @@ import { landingEvent } from "@/lib/landingTest";
 import { landingVariantFrom } from "@/lib/landingTestServer";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, createSession, sessionCookieHeader, devSignedOutCookieHeader } from "@/lib/auth";
-import { SAMPLE_CLOSET } from "@/lib/sampleCloset";
 import { cleanDisplayName } from "@/lib/displayName";
 import { FROM_PICK_COOKIE, readCookie } from "@/lib/picks";
 import { normalizeCode, redeemInviteCode } from "@/lib/invites";
@@ -41,9 +40,8 @@ export async function POST(request: Request) {
 
   const passwordHash = await hashPassword(password);
   const user = await prisma.user.create({ data: { email, passwordHash, displayName } });
-  await prisma.clothingItem.createMany({
-    data: SAMPLE_CLOSET.map((item) => ({ ...item, userId: user.id })),
-  });
+  // No sample clothes here: the welcome steps build the closet from the person's own photo, or offer the samples
+  // to those who skip them (/api/me/onboarding).
   const { cookie, expiresAt } = await createSession(user.id);
   await track(user.id, "signup");
   if (rawCode && billingEnabled() && (await redeemInviteCode(user.id, rawCode)).ok) await track(user.id, "signup_with_invite");
