@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { ClothingItem, Outfit } from "@/components/OutfitCard";
 import type { LayeringRole } from "@/lib/layering";
 import { retryImage } from "@/lib/retryImage";
@@ -11,13 +12,14 @@ const TOPS: LayeringRole[] = ["outer_layer", "mid_layer", "base_layer", "one_pie
 
 const isCutout = (p: ClothingItem) => p.imageUrl.startsWith("/uploads/cut-");
 
-function Piece({ piece, className = "" }: { piece: ClothingItem; className?: string }) {
+function Piece({ piece, className = "", onShape }: { piece: ClothingItem; className?: string; /** Told the picture's height ÷ width once it loads. */ onShape?: (ratio: number) => void }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={piece.imageUrl}
       alt={piece.description}
       onError={retryImage}
+      onLoad={onShape ? (e) => onShape(e.currentTarget.naturalHeight / Math.max(1, e.currentTarget.naturalWidth)) : undefined}
       loading="lazy"
       className={`h-full w-full object-contain ${isCutout(piece) ? "drop-shadow-[0_8px_12px_rgba(18,24,33,0.14)]" : "rounded-[10px]"} ${className}`}
     />
@@ -35,11 +37,20 @@ function Standing({ pieces }: { pieces: ClothingItem[] }) {
   const shoes = pieces.find((p) => p.layeringRole === "shoes");
   const [front, under] = tops; // tops are in ORDER: the outermost first
   const long = Boolean(onePiece && !bottom);
+  // Shoes get room by their shape: tall ones (knee-high boots) about a quarter of the figure, low ones (sneakers,
+  // sandals) a bit less, so neither shrinks to a speck next to the pants.
+  const [shoeShape, setShoeShape] = useState<number | null>(null);
+  const tallShoes = (shoeShape ?? 0) > 1.15;
+  const size = !shoes
+    ? { top: "h-[40%]", bottom: "h-[44%]", shoes: "" }
+    : tallShoes
+      ? { top: "h-[34%]", bottom: "h-[38%]", shoes: "h-[26%] w-[46%]" }
+      : { top: "h-[37%]", bottom: "h-[41%]", shoes: "h-[18%] w-[62%]" };
 
   return (
     <div className="absolute inset-0 flex flex-col items-center px-[8%] pb-[4%] pt-[6%]">
       {front && (
-        <div className={`relative w-full ${long ? "h-[78%]" : "h-[40%]"}`}>
+        <div className={`relative w-full ${long ? (shoes ? (tallShoes ? "h-[70%]" : "h-[76%]") : "h-[78%]") : size.top}`}>
           {under && under !== front && (
             <div className="absolute inset-0 translate-x-[14%] translate-y-[8%] scale-[0.86] opacity-95">
               <Piece piece={under} />
@@ -51,13 +62,13 @@ function Standing({ pieces }: { pieces: ClothingItem[] }) {
         </div>
       )}
       {bottom && (
-        <div className={`relative w-[86%] ${front ? "-mt-[4%] h-[44%]" : "h-[80%]"}`}>
+        <div className={`relative w-[86%] ${front ? `-mt-[4%] ${size.bottom}` : "h-[80%]"}`}>
           <Piece piece={bottom} />
         </div>
       )}
       {shoes && (
-        <div className="relative mt-auto h-[13%] w-[52%]">
-          <Piece piece={shoes} />
+        <div className={`relative mt-auto ${size.shoes}`}>
+          <Piece piece={shoes} onShape={setShoeShape} />
         </div>
       )}
     </div>
