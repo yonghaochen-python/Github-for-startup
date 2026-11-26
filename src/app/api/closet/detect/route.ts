@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import { limitMessage, requestIdFrom, reserveCredit, settleCredit } from "@/lib/credits";
 import { newMeter } from "@/lib/anthropic";
 import { trackAiCost, trackTimed } from "@/lib/analytics";
@@ -73,10 +74,25 @@ export async function POST(request: Request) {
 
   const meter = newMeter();
   try {
-    const items = await trackTimed(user.id, "clothes_detect", () => detectClothingItems(image, size, meter));
+    // Their closet, so pieces already in it are recognized (same call; no extra AI call). And, when this exact photo
+    // was read before (same fingerprint), the pieces saved from it and where they were.
+    const sourceHash = String(formData.get("sourceHash") ?? "");
+    const closetRows = await prisma.clothingItem.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 150,
+      select: { id: true, category: true, color: true, pattern: true, description: true, brand: true, imageUrl: true, source: true },
+    });
+    const items = await trackTimed(user.id, "clothes_detect", () => detectClothingItems(image, size, meter, closetRows));
+    const fromThisPhoto = /^[0-9a-f]{64}$/.test(sourceHash)
+      ? closetRows.filter((c) => c.source?.startsWith(`${sourceHash}:`)).map((c) => ({ id: c.id, box: c.source!.slice(65) }))
+      : [];
+    // What the app shows for a piece already in the closet: its picture and name.
+    const matchedIds = new Set([...items.flatMap((i) => (i.closetMatch ? [i.closetMatch] : [])), ...fromThisPhoto.map((p) => p.id)]);
+    const inCloset = Object.fromEntries(closetRows.filter((c) => matchedIds.has(c.id)).map((c) => [c.id, { description: c.description, imageUrl: c.imageUrl, category: c.category }]));
     await trackAiCost(user.id, "ai_cost_closet", meter);
     await settleCredit(user.id, requestId, "completed").catch(() => {});
-    return NextResponse.json({ imageUrl: image.url, items });
+    return NextResponse.json({ imageUrl: image.url, items, fromThisPhoto, inCloset });
   } catch (err) {
     await trackAiCost(user.id, "ai_cost_closet", meter, false);
     await settleCredit(user.id, requestId, "released", "failed").catch(() => {});

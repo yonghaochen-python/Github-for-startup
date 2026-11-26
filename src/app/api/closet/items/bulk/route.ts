@@ -8,6 +8,9 @@ import { asResponse, requireUser } from "@/lib/auth";
 import { CATEGORIES, FORMALITIES, SEASONS, LAYERING_ROLES, WARMTH_LEVELS, cleanBrand, type ClothingAttributes } from "@/lib/clothingTaxonomy";
 import { removeBackground } from "@/lib/visualAssets";
 
+/** "photo-fingerprint:x,y,w,h": a SHA-256 in hex and the piece's box as fractions of the photo. */
+const SOURCE = /^[0-9a-f]{64}:[0-9.]{1,5},[0-9.]{1,5},[0-9.]{1,5},[0-9.]{1,5}$/;
+
 function isValidItem(value: unknown): value is ClothingAttributes {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
@@ -75,11 +78,13 @@ export async function POST(request: Request) {
     files.map(async (file, i) => {
       const image = await withRetry(() => saveUploadedImage(file));
       const isolatedUrl = await removeBackground(image.url);
-      const attributes = parsedItems[i] as ClothingAttributes;
+      const { source: rawSource, ...attributes } = parsedItems[i] as ClothingAttributes & { source?: unknown };
+      // The photo it was found in (fingerprint and place), for spotting the same piece if that photo is read again.
+      const source = typeof rawSource === "string" && SOURCE.test(rawSource) ? rawSource : null;
       // The id is chosen here, so retrying through a database hiccup can never save the piece twice: if an earlier
       // try did land, it's found instead of created again.
       const id = randomUUID();
-      const data = { id, userId: user.id, imageUrl: isolatedUrl, ...attributes, brand: cleanBrand(attributes.brand) };
+      const data = { id, userId: user.id, imageUrl: isolatedUrl, ...attributes, brand: cleanBrand(attributes.brand), source };
       return withRetry(async () => {
         const existing = await prisma.clothingItem.findUnique({ where: { id } });
         return existing ?? (await prisma.clothingItem.create({ data }));

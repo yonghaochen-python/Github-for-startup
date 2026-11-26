@@ -24,10 +24,29 @@ type ReviewItem = ClothingAttributes & {
   previewUrl: string;
   /** ✦ Enhance with AI after saving (on for every piece unless the person turns it off). */
   enhance?: boolean;
+  /** Already in their closet (the AI recognized it, or the same photo was read before): left out unless "Add anyway". */
+  inCloset?: InCloset;
+  skip?: boolean;
+  /** Looks like another piece found in this photo (its number in the list): the person can remove it. */
+  repeatOf?: string;
 };
 
 /** A chosen photo, as the server saved it, and loaded for cropping. */
-type ChosenPhoto = { url: string; img: HTMLImageElement };
+/** hash: the photo file's fingerprint (SHA-256), saved with its pieces to spot them if the same photo is read again. */
+type ChosenPhoto = { url: string; img: HTMLImageElement; hash: string | null };
+
+/** A photo file's fingerprint (SHA-256 in hex), made on the device. */
+async function fingerprint(blob: Blob): Promise<string | null> {
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
+/** A piece already in the closet: what the review shows for it. */
+type InCloset = { id: string; description: string; imageUrl: string };
 
 /** Photos read in one go. Each is one AI read, the same as adding them one at a time. */
 const MAX_PHOTOS = 10;
@@ -55,16 +74,20 @@ const sameKind = (a: { category: string; layeringRole: string }, b: { category: 
   a.category === b.category && a.layeringRole === b.layeringRole;
 
 /**
- * The same piece found twice in one photo (two boxes of the same kind, mostly on top of each other): kept once, the
- * first found. Different kinds in the same place (a top under a jacket, shoes and socks) are kept apart.
+ * The same piece found twice in one photo (two boxes of the same kind, mostly on top of each other): for each piece,
+ * the earlier one it repeats (its position), or -1. Both stay; the person decides. Different kinds in the same place
+ * (a top under a jacket, shoes and socks) never count as repeats.
  */
-export function withoutRepeats<T extends { category: string; layeringRole: string; boundingBox: BoundingBox }>(pieces: T[]): T[] {
-  const kept: T[] = [];
-  for (const p of pieces) {
-    if (!kept.some((k) => sameKind(k, p) && overlap(k.boundingBox, p.boundingBox) > 0.6)) kept.push(p);
-  }
-  return kept;
+export function findRepeats<T extends { category: string; layeringRole: string; boundingBox: BoundingBox }>(pieces: T[]): number[] {
+  return pieces.map((p, i) => pieces.slice(0, i).findIndex((k) => sameKind(k, p) && overlap(k.boundingBox, p.boundingBox) > 0.6));
 }
+
+/** "x,y,w,h" (fractions) back into a box. */
+const parseBox = (text: string): BoundingBox | null => {
+  const [x, y, width, height] = text.split(",").map(Number);
+  return [x, y, width, height].every((v) => Number.isFinite(v)) ? { x, y, width, height } : null;
+};
+const boxText = (b: BoundingBox) => [b.x, b.y, b.width, b.height].map((v) => Math.min(1, Math.max(0, v)).toFixed(3)).join(",");
 
 function cropToBlob(img: HTMLImageElement, box: BoundingBox, maxSide?: number): Promise<Blob> {
   const nw = img.naturalWidth || 1;
@@ -128,7 +151,7 @@ function roomyBox(box: BoundingBox): BoundingBox {
 
 const CHECK_MAX_SIDE = 768;
 
-type DetectedPiece = ClothingAttributes & { name: string; boundingBox: BoundingBox };
+type DetectedPiece = ClothingAttributes & { name: string; boundingBox: BoundingBox; closetMatch?: string };
 
 /**
  * Checks each detected piece against a close-up of where it was found. Pieces that aren't really there are dropped
@@ -266,8 +289,9 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
 
   /** Reads one photo: the server finds the pieces, then each is checked against a close-up. */
   async function readPhoto(file: File, photoIndex: number): Promise<{ photo: ChosenPhoto; items: ReviewItem[]; leftOut: number }> {
-    const prepared = await preparePhoto(file);
+    const [prepared, hash] = await Promise.all([preparePhoto(file), fingerprint(file)]);
     const formData = new FormData();
+    if (hash) formData.append("sourceHash", hash);
     if (prepared) {
       formData.append("photo", prepared.blob, "photo.jpg");
       formData.append("width", String(prepared.width));
@@ -275,46 +299,73 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
     } else {
       formData.append("photo", file);
     }
-    return detect(formData, photoIndex);
+    return detect(formData, photoIndex, hash);
   }
 
   /** The person's saved Studio photo: only its size is sent; the server reads the photo where it's kept. */
   async function readStudioPhoto(photoIndex: number): Promise<{ photo: ChosenPhoto; items: ReviewItem[]; leftOut: number }> {
     const blob = await fetch("/api/me/photo", { cache: "no-store" }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("photo"))));
-    const bitmap = await createImageBitmap(blob);
+    const [bitmap, hash] = await Promise.all([createImageBitmap(blob), fingerprint(blob)]);
     const formData = new FormData();
     formData.append("source", "studio");
+    if (hash) formData.append("sourceHash", hash);
     formData.append("width", String(bitmap.width));
     formData.append("height", String(bitmap.height));
     bitmap.close();
-    return detect(formData, photoIndex);
+    return detect(formData, photoIndex, hash);
   }
 
-  async function detect(formData: FormData, photoIndex: number): Promise<{ photo: ChosenPhoto; items: ReviewItem[]; leftOut: number }> {
+  async function detect(formData: FormData, photoIndex: number, hash: string | null): Promise<{ photo: ChosenPhoto; items: ReviewItem[]; leftOut: number }> {
     const res = await fetch("/api/closet/detect", { method: "POST", body: formData });
-    const data = (await res.json().catch(() => ({}))) as { error?: string; imageUrl?: string; items?: DetectedPiece[] };
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      imageUrl?: string;
+      items?: DetectedPiece[];
+      /** Pieces saved before from this same photo, and where they were in it. */
+      fromThisPhoto?: { id: string; box: string }[];
+      inCloset?: Record<string, { description: string; imageUrl: string; category: string }>;
+    };
     if (!res.ok || !data.imageUrl) throw new Error(data.error ?? "Couldn't analyze that photo.");
 
     const img = await loadImage(data.imageUrl);
     const found = data.items ?? [];
-    // The same piece found twice (two boxes, same kind, mostly overlapping) is kept once.
-    const checked = await checkPieces(img, found);
-    const detected = withoutRepeats(checked);
+    const detected = await checkPieces(img, found);
+    // Repeats in this photo are pointed out (the person can remove them); pieces already in the closet are left out.
+    const repeats = findRepeats(detected);
+    const earlier = (data.fromThisPhoto ?? []).flatMap((p) => {
+      const box = parseBox(p.box);
+      return box ? [{ id: p.id, box }] : [];
+    });
+    const closetInfo = data.inCloset ?? {};
+    const localIds = detected.map(() => crypto.randomUUID());
     const items = await Promise.all(
-      detected.map(async (item) => {
+      detected.map(async (item, i) => {
         let previewUrl = data.imageUrl!;
         try {
           previewUrl = URL.createObjectURL(await cropToBlob(img, item.boundingBox));
         } catch {
           // fall back to the full photo if cropping fails for this item
         }
-        const { name: _name, boundingBox, ...attrs } = item;
+        const { name: _name, boundingBox, closetMatch, ...attrs } = item;
         void _name;
-        return { ...attrs, localId: crypto.randomUUID(), photoIndex, boundingBox, previewUrl, enhance: true } as ReviewItem;
+        // Already in the closet: the same photo read before (a saved piece of the same kind in the same place), or the
+        // AI recognized it from the closet.
+        const samePlace = earlier.find((e) => closetInfo[e.id]?.category === attrs.category && overlap(e.box, boundingBox) > 0.6)?.id;
+        const matchId = samePlace ?? (closetMatch && closetInfo[closetMatch] ? closetMatch : undefined);
+        const inCloset = matchId ? { id: matchId, description: closetInfo[matchId].description, imageUrl: closetInfo[matchId].imageUrl } : undefined;
+        return {
+          ...attrs,
+          localId: localIds[i],
+          photoIndex,
+          boundingBox,
+          previewUrl,
+          enhance: true,
+          ...(inCloset ? { inCloset, skip: true } : {}),
+          ...(repeats[i] >= 0 ? { repeatOf: localIds[repeats[i]] } : {}),
+        } as ReviewItem;
       })
     );
-    // "Left out" means pieces that couldn't be matched to the photo; repeats of a piece aren't counted there.
-    return { photo: { url: data.imageUrl, img }, items, leftOut: found.length - checked.length };
+    return { photo: { url: data.imageUrl, img, hash }, items, leftOut: found.length - detected.length };
   }
 
   /** Reads one or more photos in turn; all their pieces land in one review list (added to any already there). */
@@ -509,16 +560,18 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
   }
 
   async function handleConfirm() {
-    if (items.length === 0 || !photos.length) return;
+    // Pieces already in the closet are left out (unless "Add anyway").
+    const toSave = items.filter((i) => !i.skip);
+    if (toSave.length === 0 || !photos.length) return;
     setConfirming(true);
     setError(null);
     try {
       const formData = new FormData();
-      for (const item of items) {
+      for (const item of toSave) {
         const blob = await cropToBlob(photos[item.photoIndex].img, item.boundingBox);
         formData.append("images", blob, `${item.localId}.png`);
       }
-      const metadata = items.map(({ category, layeringRole, warmth, color, pattern, material, formality, season, description, brand }) => ({
+      const metadata = toSave.map(({ category, layeringRole, warmth, color, pattern, material, formality, season, description, brand, photoIndex, boundingBox }) => ({
         category,
         layeringRole,
         warmth,
@@ -529,6 +582,8 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
         season,
         description: description.trim() || "Clothing item",
         brand: brand?.trim() || null,
+        // Where it came from, so the same photo read again knows it's already here.
+        ...(photos[photoIndex]?.hash ? { source: `${photos[photoIndex].hash}:${boxText(boundingBox)}` } : {}),
       }));
       formData.append("items", JSON.stringify(metadata));
 
@@ -542,7 +597,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
 
       // The saved pieces that were ticked ✦ Enhance with AI (matched by the order they were sent in).
       const saved = data.items ?? [];
-      const enhanceIds = saved.flatMap((piece, k) => (items[data.indexes?.[k] ?? k]?.enhance ? [piece.id] : []));
+      const enhanceIds = saved.flatMap((piece, k) => (toSave[data.indexes?.[k] ?? k]?.enhance ? [piece.id] : []));
       onAdded(metadata.length, saved, enhanceIds);
       onClose();
     } catch (err) {
@@ -763,7 +818,11 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                 <div className="mb-3" />
                 <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {items.map((item, i) => (
-                    <div key={item.localId} data-tip={i === 0 ? "add-item" : undefined} className="relative rounded-[18px] bg-[#f4f5f6] p-3">
+                    <div
+                      key={item.localId}
+                      data-tip={i === 0 ? "add-item" : undefined}
+                      className={`relative rounded-[18px] bg-[#f4f5f6] p-3 ${item.skip ? "opacity-70" : ""}`}
+                    >
                       {/* Not this piece: ✕ in the card's corner (easy to reach on a phone). */}
                       <button
                         type="button"
@@ -775,6 +834,30 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                       >
                         ✕
                       </button>
+                      {/* Already in the closet: left out of this save, unless they choose to add it again. */}
+                      {item.inCloset && (
+                        <div className="mb-3 mr-9 flex items-center gap-2.5 rounded-[12px] bg-white p-2 shadow-[inset_0_0_0_1px_rgba(18,24,33,0.08)]">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- the person's own closet piece */}
+                          <img src={item.inCloset.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-[8px] object-contain" />
+                          <p className="min-w-0 flex-1 text-[12px] font-semibold text-[#29343a]">
+                            {item.skip ? "Already in your closet" : "Adding again"}
+                            <span className="block truncate font-normal text-[#5d6874]">{item.inCloset.description}</span>
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setItems((prev) => prev.map((x) => (x.localId === item.localId ? { ...x, skip: !x.skip } : x)))}
+                            className="shrink-0 rounded-full bg-[#121821] px-3 py-1.5 text-[11.5px] font-semibold text-white"
+                          >
+                            {item.skip ? "Add anyway" : "Leave out"}
+                          </button>
+                        </div>
+                      )}
+                      {/* Looks like another piece in this photo: point it out; ✕ removes it. */}
+                      {item.repeatOf && items.some((x) => x.localId === item.repeatOf) && (
+                        <p className="mb-2 mr-9 text-[12px] font-semibold text-amber-800">
+                          Same as item {items.findIndex((x) => x.localId === item.repeatOf) + 1}? Remove it with ✕.
+                        </p>
+                      )}
                       <div className="mb-3 flex gap-3 pr-9">
                         <button
                           type="button"
@@ -920,7 +1003,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                     </button>
                   </span>
                   <p className="text-sm text-[#5d6874]">
-                    {items.length} item{items.length === 1 ? "" : "s"} ready to add
+                    {items.filter((i) => !i.skip).length} item{items.filter((i) => !i.skip).length === 1 ? "" : "s"} ready to add
                   </p>
                 </div>
 
@@ -945,7 +1028,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                 <button
                   data-tip="add-confirm"
                   onClick={handleConfirm}
-                  disabled={confirming}
+                  disabled={confirming || items.every((i) => i.skip)}
                   className="w-full rounded-full bg-[#121821] px-5 py-3 text-sm font-semibold text-white shadow-[inset_0_1px_0_#ffffff35,0_3px_10px_#222d3418] hover:bg-[#2a3542] disabled:opacity-50"
                 >
                   {confirming ? "Adding…" : "Add to My Closet"}

@@ -206,6 +206,9 @@ model ClothingItem {
   plainUrl     String?
   /// The AI-tidied picture. imageUrl is whichever of the two is shown; switching never makes a new one.
   enhancedUrl  String?
+  /// Found in a photo: that photo's fingerprint and where the piece was in it ("hash:x,y,w,h"), so the same photo read
+  /// again can say which pieces are already in the closet. Empty for pieces added before this, or one by one.
+  source       String?
   createdAt    DateTime @default(now())
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
