@@ -5,6 +5,8 @@ import { trackAiCost, trackTimed } from "@/lib/analytics";
 import { saveUploadedImage } from "@/lib/images";
 import { detectClothingItems } from "@/lib/detectItems";
 import { asResponse, requireUser } from "@/lib/auth";
+import { isSavedPhotoKey, loadPersonalPhoto, photoVersion } from "@/lib/personalPhoto";
+import type { SavedImage } from "@/lib/images";
 
 const MAX_BYTES = 20 * 1024 * 1024; // 20MB
 
@@ -22,12 +24,18 @@ export async function POST(request: Request) {
   }
 
   const formData = await request.formData();
+  // source=studio: the person's own saved Studio photo (welcome steps, Explore My Wardrobe). It's read where it's kept,
+  // privately, and no copy of it is saved anywhere; only the pieces they confirm are saved, as closet pictures.
+  const fromStudio = formData.get("source") === "studio";
   const file = formData.get("photo");
-  if (!(file instanceof File)) {
+  if (!fromStudio && !(file instanceof File)) {
     return NextResponse.json({ error: "No photo provided under the 'photo' field." }, { status: 400 });
   }
-  if (file.size > MAX_BYTES) {
+  if (file instanceof File && file.size > MAX_BYTES) {
     return NextResponse.json({ error: "That photo is too large. Please use one under 20MB." }, { status: 400 });
+  }
+  if (fromStudio && !isSavedPhotoKey(user.selfieUrl)) {
+    return NextResponse.json({ error: "Add your photo first." }, { status: 400 });
   }
 
   // One clothing photo from the person's allowance (the trial's first), before anything is saved or sent.
@@ -35,9 +43,20 @@ export async function POST(request: Request) {
   const reservation = await reserveCredit(user, "closet", requestId, { trial: { kind: "closet" } });
   if (!reservation.ok) return NextResponse.json({ error: limitMessage("closet", reservation), code: "no_credits" }, { status: 402 });
 
-  let image;
+  let image: SavedImage;
   try {
-    image = await saveUploadedImage(file);
+    if (fromStudio) {
+      const key = user.selfieUrl as string;
+      const photo = await loadPersonalPhoto(key);
+      if (!photo) throw new Error("photo");
+      image = {
+        url: `/api/me/photo?v=${photoVersion(key)}`,
+        base64: Buffer.from(photo.bytes).toString("base64"),
+        mediaType: photo.mediaType as SavedImage["mediaType"],
+      };
+    } else {
+      image = await saveUploadedImage(file as File);
+    }
   } catch (err) {
     console.error("Failed to save photo for detection:", err);
     await settleCredit(user.id, requestId, "released", "failed").catch(() => {});

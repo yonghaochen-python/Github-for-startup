@@ -22,6 +22,8 @@ type ReviewItem = ClothingAttributes & {
   photoIndex: number;
   boundingBox: BoundingBox;
   previewUrl: string;
+  /** ✦ Enhance with AI after saving (chosen per piece; off unless ticked). */
+  enhance?: boolean;
 };
 
 /** A chosen photo, as the server saved it, and loaded for cropping. */
@@ -178,12 +180,18 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
   onClose,
   onAdded,
   initialFiles,
+  fromStudioPhoto = false,
 }: {
   onClose: () => void;
-  /** The new pieces come back too, so their backgrounds can be removed (if the person chose that). */
-  onAdded: (count: number, items: T[]) => void;
+  /**
+   * The new pieces come back too, so their backgrounds can be removed (if the person chose that), with the ids of
+   * those ticked ✦ Enhance with AI.
+   */
+  onAdded: (count: number, items: T[], enhanceIds: string[]) => void;
   /** Photos dropped on the closet: read right away, as if chosen here. */
   initialFiles?: File[];
+  /** Read the person's own saved Studio photo right away (welcome steps): it's read privately and never copied. */
+  fromStudioPhoto?: boolean;
 }) {
   const [step, setStep] = useState<Step>("upload");
   const [dragActive, setDragActive] = useState(false);
@@ -233,6 +241,22 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
     } else {
       formData.append("photo", file);
     }
+    return detect(formData, photoIndex);
+  }
+
+  /** The person's saved Studio photo: only its size is sent; the server reads the photo where it's kept. */
+  async function readStudioPhoto(photoIndex: number): Promise<{ photo: ChosenPhoto; items: ReviewItem[]; leftOut: number }> {
+    const blob = await fetch("/api/me/photo", { cache: "no-store" }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("photo"))));
+    const bitmap = await createImageBitmap(blob);
+    const formData = new FormData();
+    formData.append("source", "studio");
+    formData.append("width", String(bitmap.width));
+    formData.append("height", String(bitmap.height));
+    bitmap.close();
+    return detect(formData, photoIndex);
+  }
+
+  async function detect(formData: FormData, photoIndex: number): Promise<{ photo: ChosenPhoto; items: ReviewItem[]; leftOut: number }> {
     const res = await fetch("/api/closet/detect", { method: "POST", body: formData });
     const data = (await res.json().catch(() => ({}))) as { error?: string; imageUrl?: string; items?: DetectedPiece[] };
     if (!res.ok || !data.imageUrl) throw new Error(data.error ?? "Couldn't analyze that photo.");
@@ -317,6 +341,32 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
     if (files.length) handleFiles(files);
   }
 
+  // The Studio photo (welcome steps): read as soon as this opens, once.
+  const studioOnce = useRef(fromStudioPhoto);
+  useEffect(() => {
+    if (!studioOnce.current) return;
+    studioOnce.current = false;
+    const t = setTimeout(async () => {
+      setStep("analyzing");
+      setProgress({ done: 0, total: 1 });
+      try {
+        const read = await readStudioPhoto(0);
+        setPhotos([read.photo]);
+        setItems(read.items);
+        setLeftOut(read.leftOut);
+        setActivePhoto(0);
+        setStep("review");
+      } catch (err) {
+        setError(err instanceof Error && err.message !== "photo" ? err.message : "Couldn't read your photo. Try uploading one instead.");
+        setStep("upload");
+      } finally {
+        setProgress(null);
+      }
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
+  }, []);
+
   // Photos dropped on the closet (before this opened) are read as soon as it opens, once.
   const dropped = useRef(initialFiles);
   useEffect(() => {
@@ -335,7 +385,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
     if (files.length) handleFiles(files);
   }
 
-  function updateItem(localId: string, patch: Partial<ClothingAttributes>) {
+  function updateItem(localId: string, patch: Partial<ClothingAttributes> & { enhance?: boolean }) {
     setItems((prev) => prev.map((it) => (it.localId === localId ? { ...it, ...patch } : it)));
   }
 
@@ -446,14 +496,17 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
       formData.append("items", JSON.stringify(metadata));
 
       const res = await fetch("/api/closet/items/bulk", { method: "POST", body: formData });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; items?: T[] };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; items?: T[]; indexes?: number[] };
       if (!res.ok) {
         throw new Error(
           data.error ?? (res.status === 413 ? "Those photos are too large to upload. Try fewer items at once." : "Couldn't add those items.")
         );
       }
 
-      onAdded(metadata.length, data.items ?? []);
+      // The saved pieces that were ticked ✦ Enhance with AI (matched by the order they were sent in).
+      const saved = data.items ?? [];
+      const enhanceIds = saved.flatMap((piece, k) => (items[data.indexes?.[k] ?? k]?.enhance ? [piece.id] : []));
+      onAdded(metadata.length, saved, enhanceIds);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't add those items.");
@@ -791,6 +844,18 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                           ))}
                         </select>
                       </div>
+                      {/* Optional: a clean, flat product-style picture made by AI after saving (uses 1 enhancement). */}
+                      <button
+                        type="button"
+                        onClick={() => updateItem(item.localId, { enhance: !item.enhance })}
+                        aria-pressed={Boolean(item.enhance)}
+                        title="Remake it as a clean, flat product photo with AI after saving (uses 1 enhancement)"
+                        className={`mt-2 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] font-semibold ${
+                          item.enhance ? "chip-on bg-[#121821] text-white" : "bg-white text-[#29343a] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)]"
+                        }`}
+                      >
+                        {item.enhance ? "✓" : "✦"} Enhance with AI
+                      </button>
                     </div>
                   ))}
                 </div>

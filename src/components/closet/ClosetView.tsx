@@ -92,6 +92,7 @@ export function ClosetView({
   onItems,
   unowned = [],
   startFiles,
+  startFromPhoto = false,
 }: {
   onWear: (item: ClothingItem) => void;
   /** Unowned: pieces tried on from Shopping (not in the closet), worn the same way. */
@@ -100,6 +101,8 @@ export function ClosetView({
   startFiles?: File[];
   wornIds: Set<string>;
   startAdding?: boolean;
+  /** Add clothes reads the person's saved Studio photo right away (welcome steps, Explore My Wardrobe). */
+  startFromPhoto?: boolean;
   /** A new number opens Add clothes. */
   addRequest?: number;
   onItems?: (items: ClothingItem[]) => void;
@@ -124,6 +127,8 @@ export function ClosetView({
   const [showAddClothes, setShowAddClothes] = useState(startAdding || Boolean(startFiles?.length));
   // Photos dragged in from the computer: Add clothes opens with them.
   const [droppedFiles, setDroppedFiles] = useState<File[] | undefined>(startFiles);
+  // Read once: the first Add clothes may start from the Studio photo; any later one starts empty as usual.
+  const [fromPhoto, setFromPhoto] = useState(startFromPhoto);
   const [dropping, setDropping] = useState(false);
   const takesFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
   // My clothes (the closet) or Unowned (pieces tried on from Shopping).
@@ -208,22 +213,24 @@ export function ClosetView({
   const [enhancingNew, setEnhancingNew] = useState<Set<string>>(new Set());
 
   /**
-   * New pieces, while the closet is shown: first their backgrounds are removed (free, on the device), then each is
-   * remade by Enhance with AI, laid flat like a brand's product photo, and that picture is shown (the original stays:
-   * the ✦ on the piece switches back). Within the monthly enhancements; when they're used up, or the AI turns a photo
-   * down, or its colors drift too far from the real piece, the free cut-out stays. Off if the person turned off
-   * background removal for new pieces.
+   * New pieces, while the closet is shown: their backgrounds are removed (free, on the device; if the person keeps
+   * that on), then only the pieces they ticked ✦ Enhance with AI are remade, laid flat like a brand's product photo,
+   * and that picture is shown (the original stays: the ✦ on the piece switches back). Within the monthly
+   * enhancements; when they're used up, or the AI turns a photo down, or its colors drift too far from the real piece,
+   * the piece keeps its free cut-out. Saving a piece never needs Enhance.
    */
-  async function cleanUpNew(added: ClothingItem[]) {
-    if (!removeBackgroundPreferred()) return;
+  async function cleanUpNew(added: ClothingItem[], enhanceIds: string[] = []) {
     const latest = new Map(added.map((i) => [i.id, i]));
-    added.forEach((i) => markWorking(i.id, true));
-    await removeBackgroundsAfterAdding(added, (updated) => {
-      latest.set(updated.id, updated);
-      replaceItem(updated);
-    });
-    added.forEach((i) => markWorking(i.id, false));
-    for (const item of latest.values()) {
+    if (removeBackgroundPreferred()) {
+      added.forEach((i) => markWorking(i.id, true));
+      await removeBackgroundsAfterAdding(added, (updated) => {
+        latest.set(updated.id, updated);
+        replaceItem(updated);
+      });
+      added.forEach((i) => markWorking(i.id, false));
+    }
+    const chosen = new Set(enhanceIds);
+    for (const item of [...latest.values()].filter((i) => chosen.has(i.id))) {
       setEnhancingNew((prev) => new Set(prev).add(item.id));
       try {
         const made = await previewEnhancement(item, "flat");
@@ -279,11 +286,11 @@ export function ClosetView({
     setSearch("");
   }
 
-  async function afterAdding(count: number, added: ClothingItem[] = []) {
+  async function afterAdding(count: number, added: ClothingItem[] = [], enhanceIds: string[] = []) {
     setLoading(true);
     await loadItems();
     setJustAdded(count);
-    if (added.length) cleanUpNew(added);
+    if (added.length) cleanUpNew(added, enhanceIds);
     showToast(count === 1 ? "Added to your closet" : `${count} pieces added to your closet`);
   }
 
@@ -498,9 +505,11 @@ export function ClosetView({
           createPortal(
             <AddClothesModal
               initialFiles={droppedFiles}
+              fromStudioPhoto={fromPhoto}
               onClose={() => {
                 setShowAddClothes(false);
                 setDroppedFiles(undefined);
+                setFromPhoto(false);
               }}
               onAdded={afterAdding}
             />,

@@ -88,6 +88,8 @@ export async function POST(request: Request) {
   );
 
   const items = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  // Which of the sent pieces each saved one is (a piece that couldn't be saved is skipped), so the app can match them.
+  const indexes = results.flatMap((r, i) => (r.status === "fulfilled" ? [i] : []));
   const failedCount = results.length - items.length;
   for (const r of results) {
     if (r.status === "rejected") console.error("Failed to save a confirmed closet item:", r.reason);
@@ -102,6 +104,7 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       items,
+      indexes,
       ...(failedCount > 0 && {
         warning: `${failedCount} of ${results.length} items couldn't be saved and ${failedCount === 1 ? "was" : "were"} skipped.`,
       }),

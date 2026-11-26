@@ -21,6 +21,8 @@ export default function WelcomePage() {
   const [newPhoto, setNewPhoto] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set once a way in is chosen, so the "already done" redirect below doesn't race the chosen page.
+  const [leaving, setLeaving] = useState(false);
   const hasPhoto = Boolean(user?.photoVersion);
 
   // Each step starts at the top.
@@ -30,8 +32,8 @@ export default function WelcomePage() {
 
   // Already through the welcome steps: straight to Studio.
   useEffect(() => {
-    if (status === "signedIn" && user?.onboarded) router.replace("/studio");
-  }, [status, user?.onboarded, router]);
+    if (status === "signedIn" && user?.onboarded && !leaving) router.replace("/studio");
+  }, [status, user?.onboarded, router, leaving]);
 
   async function finish(path: "style" | "wardrobe" | "skip", next: string, samples = false) {
     setBusy(true);
@@ -45,11 +47,12 @@ export default function WelcomePage() {
       setBusy(false);
       return setError("Couldn't continue right now. Please try again.");
     }
+    setLeaving(true);
     await refreshUser();
     router.push(next);
   }
 
-  if (status !== "signedIn" || !user || user.onboarded) return <main className="flex-1" />;
+  if (status !== "signedIn" || !user || (user.onboarded && !leaving)) return <main className="flex-1" />;
 
   return (
     <main className="flex-1 pb-24">
@@ -143,7 +146,7 @@ export default function WelcomePage() {
                 text="Skip the style consultation for now. Let VIRM identify the clothes in your photo and start building your digital closet."
                 cta="Explore My Wardrobe"
                 disabled={busy}
-                onClick={() => finish("wardrobe", "/studio?closet=1&add=1")}
+                onClick={() => finish("wardrobe", "/studio?closet=1&add=photo")}
               />
             </div>
             <p className="mt-5 text-center text-[12.5px] text-[#5d6874]">You can do the other anytime.</p>

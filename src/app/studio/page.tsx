@@ -180,7 +180,9 @@ export default function StudioPage() {
   const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
   const [closetOpen, setClosetOpen] = useState(() => searchParams.get("closet") === "1" && !isPhone());
   // Add clothes opens as the closet appears (?add=1, or "Add clothes" / "＋ Add" pressed); read once when it appears.
-  const [addOnOpen, setAddOnOpen] = useState(() => searchParams.get("add") === "1");
+  const [addOnOpen, setAddOnOpen] = useState(() => searchParams.get("add") === "1" || searchParams.get("add") === "photo");
+  // ?add=photo (welcome steps, Explore My Wardrobe): Add clothes finds the pieces in their own saved Studio photo.
+  const [addFromPhoto] = useState(() => searchParams.get("add") === "photo");
   // Computers: photos dropped on the closet panel (My Closet opens with Add clothes reading them).
   const [dropFiles, setDropFiles] = useState<File[] | undefined>(undefined);
   const [filesOver, setFilesOver] = useState(false);
@@ -1036,6 +1038,7 @@ export default function StudioPage() {
               onWear={(item) => pick(item as unknown as ClothingItem)}
               wornIds={pieceIds}
               startAdding={addOnOpen}
+                  startFromPhoto={addFromPhoto}
               startFiles={dropFiles}
               onItems={(items) => setCloset(items as unknown as ClothingItem[])}
               unowned={[...shopPicks, ...shopTryOns.filter((t) => !shopPicks.some((p) => p.id === t.id))]}
@@ -1245,6 +1248,7 @@ export default function StudioPage() {
                   onWear={(item) => pick(item as unknown as ClothingItem)}
                   wornIds={pieceIds}
                   startAdding={addOnOpen}
+                  startFromPhoto={addFromPhoto}
                   startFiles={dropFiles}
                   onItems={(items) => setCloset(items as unknown as ClothingItem[])}
                   unowned={[...shopPicks, ...shopTryOns.filter((t) => !shopPicks.some((p) => p.id === t.id))]}
