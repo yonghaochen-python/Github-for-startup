@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Checklist, Cover, Panel, Thumb, VerdictRow, Why, shortDay, useRecolored, type Verdict } from "@/components/studio/board";
 import { HAIR_DIMENSIONS, type HairExtra, type HairRating } from "@/lib/studioHair";
 import type { StudioModule, StudioReportData } from "@/lib/studioModules";
@@ -14,6 +15,9 @@ export function HairReport({ module, data, portrait, createdAt }: { module: Stud
   const x = data.extra as HairExtra;
   const { pictures, of } = useRecolored(portrait, x.colors.map((c) => c.hex), "hair");
   const bestHair = x.colors.find((c) => c.rating === "recommended");
+  // A hairstyle option tapped: why (how it changes their look) shows under the list.
+  const [picked, setPicked] = useState<string | null>(null);
+  const open = x.styles.find((s) => `${s.dimension}-${s.option}` === picked);
 
   return (
     <div className="flex flex-col gap-4">
@@ -35,7 +39,13 @@ export function HairReport({ module, data, portrait, createdAt }: { module: Stud
               return list.length ? (
                 <VerdictRow key={r} verdict={TO_VERDICT[r]}>
                   {list.map((c) => (
-                    <Thumb key={c.hex + c.name} image={of(c.hex)} color={c.hex} label={c.name} sub={c.family} />
+                    <Thumb
+                      key={c.hex + c.name}
+                      image={of(c.hex)}
+                      color={c.hex}
+                      label={c.name}
+                      sub={c.kind ? `${c.kind === "bolder" ? "Bolder" : "Natural"}${c.upkeep ? ` · ${c.upkeep} upkeep` : ""}` : c.family}
+                    />
                   ))}
                 </VerdictRow>
               ) : null;
@@ -53,29 +63,45 @@ export function HairReport({ module, data, portrait, createdAt }: { module: Stud
                   <span className="pt-1.5 text-[12px] font-semibold text-[#5d6874]">{d.title}</span>
                   <span className="flex flex-wrap gap-1.5">
                     {options.map((o) => (
-                      <span
+                      <button
                         key={o.option}
                         title={o.effect}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] ${o.rating === "recommended" ? "bg-[#121821] text-white" : o.rating === "less" ? "bg-[#fbeeee] text-[#9b3a3a] line-through decoration-1" : "bg-[#f1f3f5] text-[#2b3540]"}`}
+                        onClick={() => setPicked((p) => (p === `${o.dimension}-${o.option}` ? null : `${o.dimension}-${o.option}`))}
+                        aria-pressed={picked === `${o.dimension}-${o.option}`}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] ${picked === `${o.dimension}-${o.option}` ? "ring-2 ring-[#121821] ring-offset-1" : ""} ${o.rating === "recommended" ? "bg-[#121821] text-white" : o.rating === "less" ? "bg-[#fbeeee] text-[#9b3a3a] line-through decoration-1" : "bg-[#f1f3f5] text-[#2b3540]"}`}
                       >
                         <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold no-underline ${MARK[o.rating]}`} aria-hidden>
                           {ICON[o.rating]}
                         </span>
                         {o.option}
-                      </span>
+                      </button>
                     ))}
                   </span>
                 </li>
               );
             })}
           </ul>
-          <Why text={x.styles.filter((s) => s.rating === "recommended").map((s) => `${s.option}: ${s.effect}`).join(" ")} label="How these change your look" />
+          {open ? (
+            <p className="mt-3 rounded-[12px] bg-[#f6f7f8] px-3 py-2 text-[12.5px] text-[#2b3540]">
+              <span className="font-semibold">{open.option}:</span> {open.effect}
+            </p>
+          ) : (
+            <p className="mt-3 text-[11.5px] text-[#5d6874]">Tap any for why.</p>
+          )}
         </Panel>
       </div>
 
       <Panel module={module} title="Your hair plan">
         <Checklist module={module} items={[x.final.style, x.final.color]} />
         <Why text={x.final.why} />
+        {x.askFor && (
+          <div className="mt-4 rounded-[14px] bg-[#f6f7f8] p-3">
+            <p className="text-[12px] font-semibold" style={{ color: module.accent }}>
+              Tell your hairstylist
+            </p>
+            <p className="mt-1 text-[13px] leading-snug text-[#2b3540]">&ldquo;{x.askFor}&rdquo;</p>
+          </div>
+        )}
         <p className="mt-4 text-[11px] text-[#5d6874]">
           Confidence: {data.confidence}
           {data.limits ? ` · ${data.limits}` : ""} · Pictures of a different haircut aren&apos;t included yet.

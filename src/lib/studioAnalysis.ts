@@ -2,7 +2,7 @@ import { anthropic, OUTFIT_MODEL, firstText } from "@/lib/anthropic";
 import { isDevMode } from "@/lib/auth";
 import { COLOR_FAMILIES, COLOR_RATINGS, SEASONS, isHex, type Adornment, type ColorExtra, type ColorFamily, type NotedSwatch, type RatedSwatch, type Season } from "@/lib/studioColor";
 import type { StudioReportData } from "@/lib/studioModules";
-import type { MakeupExtra } from "@/lib/studioMakeup";
+import type { MakeupExtra, MakeupShade } from "@/lib/studioMakeup";
 import { HAIR_DIMENSIONS, HAIR_FAMILIES, type HairDimension, type HairExtra, type HairRating } from "@/lib/studioHair";
 import type { StyleExtra } from "@/lib/studioStyle";
 import { LOOK_PROPERTIES, LOOK_RULES, cleanLook, inventoryOf, practiceLook, type StyledLook, type StyledPiece } from "@/lib/closetLook";
@@ -653,6 +653,20 @@ export async function analyzeStyle(portrait: { bytes: Uint8Array; mediaType: str
 
 /* ---------- Personal Makeup Guide ---------- */
 
+const makeupShadeSchema = {
+  type: "object",
+  properties: {
+    name: { type: "string", description: "A real product-style shade name" },
+    hex: { type: "string", description: "#RRGGBB" },
+    note: { type: "string", description: "Why it suits them, a few words" },
+    undertone: { type: "string", enum: ["cool", "warm", "neutral"] },
+    finish: { type: "string", description: "One word: matte, satin, sheer, gloss, cream, velvet, shimmer or metallic" },
+    when: { type: "string", enum: ["everyday", "work", "evening", "special occasions"] },
+  },
+  required: ["name", "hex", "note", "undertone", "finish", "when"],
+  additionalProperties: false,
+};
+
 const MAKEUP_SCHEMA = {
   type: "object",
   properties: {
@@ -697,10 +711,21 @@ const MAKEUP_SCHEMA = {
         additionalProperties: false,
       },
     },
-    eyeshadow: { type: "array", items: swatchSchema, description: "4 eyeshadow shades" },
-    blush: { type: "array", items: swatchSchema, description: "3 blush shades" },
-    lipstick: { type: "array", items: swatchSchema, description: "4 lip shades, from everyday to evening" },
-    brow: { type: "array", items: swatchSchema, description: "2 brow product shades" },
+    eyeshadow: { type: "array", items: makeupShadeSchema, description: "4 to 5 eyeshadow shades" },
+    blush: { type: "array", items: makeupShadeSchema, description: "3 blush shades" },
+    lipstick: { type: "array", items: makeupShadeSchema, description: "4 to 5 lip shades, from everyday to evening" },
+    brow: { type: "array", items: makeupShadeSchema, description: "2 brow product shades" },
+    goEasy: { type: "array", items: swatchSchema, description: "2 to 4 lip, blush or eye shades that are less flattering on them, with why (never a rule)" },
+    looks: {
+      type: "array",
+      description: "3 whole looks made from the shades above, named Everyday, Work and Evening",
+      items: {
+        type: "object",
+        properties: { name: { type: "string" }, recipe: { type: "string", description: "One or two sentences naming the shades used, by name" } },
+        required: ["name", "recipe"],
+        additionalProperties: false,
+      },
+    },
     direction: { type: "string", description: "Two or three sentences: the personalized overall makeup direction" },
     confidence: { type: "string", enum: ["high", "medium", "low"] },
     limits: { type: "string", description: "What may have affected the reading (lighting, existing makeup, filters), or empty" },
@@ -718,6 +743,8 @@ const MAKEUP_SCHEMA = {
     "blush",
     "lipstick",
     "brow",
+    "goEasy",
+    "looks",
     "direction",
     "confidence",
     "limits",
@@ -734,16 +761,32 @@ type MakeupAnswer = {
   features: MakeupExtra["features"];
   recommendations: MakeupExtra["recommendations"];
   styles: { name: string; why: string }[];
-  eyeshadow: NotedSwatch[];
-  blush: NotedSwatch[];
-  lipstick: NotedSwatch[];
-  brow: NotedSwatch[];
+  eyeshadow: MakeupShade[];
+  blush: MakeupShade[];
+  lipstick: MakeupShade[];
+  brow: MakeupShade[];
+  goEasy?: NotedSwatch[];
+  looks?: { name: string; recipe: string }[];
   direction: string;
   confidence: "high" | "medium" | "low";
   limits: string;
 };
 
 const short = (v: string, max = 300) => v.slice(0, max);
+
+/** Shades with their details kept (short), when the AI gave them. */
+const cleanShades = (list: MakeupShade[], max: number): MakeupShade[] =>
+  list
+    .filter((s) => isHex(s.hex))
+    .slice(0, max)
+    .map((s) => ({
+      name: s.name.slice(0, 40),
+      hex: s.hex.toUpperCase(),
+      note: s.note?.slice(0, 160) ?? "",
+      ...(s.undertone ? { undertone: s.undertone.slice(0, 12) } : {}),
+      ...(s.finish ? { finish: s.finish.toLowerCase().slice(0, 16) } : {}),
+      ...(s.when ? { when: s.when.slice(0, 20) } : {}),
+    }));
 
 function makeupReport(a: MakeupAnswer): StudioReportData {
   const extra: MakeupExtra = {
@@ -757,8 +800,10 @@ function makeupReport(a: MakeupAnswer): StudioReportData {
       base: short(a.recommendations.base, 400),
     },
     styles: a.styles.slice(0, 5).map((s, i) => ({ name: s.name.slice(0, 30), best: i === 0, why: short(s.why) })),
-    shades: { eyeshadow: clean(a.eyeshadow, 5), blush: clean(a.blush, 4), lipstick: clean(a.lipstick, 5), brow: clean(a.brow, 3) },
+    shades: { eyeshadow: cleanShades(a.eyeshadow, 5), blush: cleanShades(a.blush, 4), lipstick: cleanShades(a.lipstick, 5), brow: cleanShades(a.brow, 3) },
     direction: short(a.direction, 600),
+    goEasy: clean(a.goEasy ?? [], 4),
+    looks: (a.looks ?? []).slice(0, 3).map((l) => ({ name: l.name.slice(0, 24), recipe: short(l.recipe, 300) })),
   };
   return {
     headline: a.headline.slice(0, 80),
@@ -799,25 +844,34 @@ const PRACTICE_MAKEUP: MakeupAnswer = {
     { name: "Korean-inspired", why: "Practice text." },
   ],
   eyeshadow: [
-    { name: "Champagne", hex: "#E8CFA9", note: "Practice" },
-    { name: "Soft taupe", hex: "#9C8573", note: "Practice" },
-    { name: "Bronze", hex: "#9A6A3E", note: "Practice" },
-    { name: "Plum smoke", hex: "#6A4A5A", note: "Practice" },
+    { name: "Champagne", hex: "#E8CFA9", note: "Practice: brightens the lid", undertone: "neutral", finish: "shimmer", when: "everyday" },
+    { name: "Soft taupe", hex: "#9C8573", note: "Practice: soft definition", undertone: "cool", finish: "matte", when: "work" },
+    { name: "Bronze", hex: "#9A6A3E", note: "Practice: warmth for the evening", undertone: "warm", finish: "metallic", when: "evening" },
+    { name: "Plum smoke", hex: "#6A4A5A", note: "Practice: deeper, smoky", undertone: "cool", finish: "satin", when: "evening" },
   ],
   blush: [
-    { name: "Peach", hex: "#F0A98C", note: "Practice" },
-    { name: "Soft rose", hex: "#D99A9A", note: "Practice" },
-    { name: "Apricot", hex: "#E89A6E", note: "Practice" },
+    { name: "Peach", hex: "#F0A98C", note: "Practice: a fresh flush", undertone: "warm", finish: "satin", when: "everyday" },
+    { name: "Soft rose", hex: "#D99A9A", note: "Practice: natural rosy color", undertone: "cool", finish: "matte", when: "work" },
+    { name: "Apricot", hex: "#E89A6E", note: "Practice: sunny glow", undertone: "warm", finish: "cream", when: "everyday" },
   ],
   lipstick: [
-    { name: "Rosewood", hex: "#A8636B", note: "Practice" },
-    { name: "Coral nude", hex: "#D27D6B", note: "Practice" },
-    { name: "Brick", hex: "#9B3A2E", note: "Practice" },
-    { name: "Berry", hex: "#8E3A59", note: "Practice" },
+    { name: "Rosewood", hex: "#A8636B", note: "Practice: your-lips-but-better", undertone: "neutral", finish: "satin", when: "everyday" },
+    { name: "Coral nude", hex: "#D27D6B", note: "Practice: easy and bright", undertone: "warm", finish: "sheer", when: "everyday" },
+    { name: "Brick", hex: "#9B3A2E", note: "Practice: polished", undertone: "warm", finish: "matte", when: "work" },
+    { name: "Berry", hex: "#8E3A59", note: "Practice: a statement", undertone: "cool", finish: "velvet", when: "evening" },
   ],
   brow: [
-    { name: "Soft brown", hex: "#6B5444", note: "Practice" },
-    { name: "Ash brown", hex: "#5B5048", note: "Practice" },
+    { name: "Soft brown", hex: "#6B5444", note: "Practice", undertone: "neutral", finish: "matte", when: "everyday" },
+    { name: "Ash brown", hex: "#5B5048", note: "Practice", undertone: "cool", finish: "matte", when: "everyday" },
+  ],
+  goEasy: [
+    { name: "Frosted pink", hex: "#F2B8C8", note: "Practice: can look chalky on you" },
+    { name: "Orange red", hex: "#E0412B", note: "Practice: can overpower your coloring" },
+  ],
+  looks: [
+    { name: "Everyday", recipe: "Practice: Champagne on the lid, Peach blush and Rosewood lips." },
+    { name: "Work", recipe: "Practice: Soft taupe in the crease, Soft rose blush and Brick lips." },
+    { name: "Evening", recipe: "Practice: Bronze and Plum smoke, a thin liner and Berry lips." },
   ],
   direction: "Practice text: your personalized overall makeup direction.",
   confidence: "medium",
@@ -833,7 +887,7 @@ export async function analyzeMakeup(portrait: { bytes: Uint8Array; mediaType: st
 
   const message = await anthropic.messages.create({
     model: OUTFIT_MODEL,
-    max_tokens: 8000,
+    max_tokens: 12000,
     output_config: { format: { type: "json_schema", schema: MAKEUP_SCHEMA } },
     messages: [
       {
@@ -853,7 +907,9 @@ export async function analyzeMakeup(portrait: { bytes: Uint8Array; mediaType: st
               "",
               "Write a personal makeup guide from this portrait: feature observations, recommendations for brows, eyes,",
               "eyeliner, blush, lips and base, makeup styles that suit them and why, and real product-style shade names",
-              "with accurate HEX codes for eyeshadow, blush, lipstick and brows.",
+              "with accurate HEX codes for eyeshadow, blush, lipstick and brows. For each shade give its undertone, finish",
+              "and when to wear it, and why it suits them. Add a few shades to go easy on (gently, never a rule) and three",
+              "whole looks (Everyday, Work, Evening) made from these shades, naming them.",
             ].join("\n"),
           },
         ],
@@ -896,7 +952,7 @@ const HAIR_SCHEMA = {
     },
     colors: {
       type: "array",
-      description: `Every one of these hair color families (${HAIR_FAMILIES.join(", ")}), plus up to 3 other suitable fashion colors, each with a representative shade`,
+      description: `Every one of these hair color families (${HAIR_FAMILIES.join(", ")}), plus 2 or 3 bolder colors that could suit them, each with a representative shade`,
       items: {
         type: "object",
         properties: {
@@ -905,18 +961,21 @@ const HAIR_SCHEMA = {
           hex: { type: "string", description: "#RRGGBB of the hair color as it looks on hair (mid-tone)" },
           rating: { type: "string", enum: ["recommended", "alternative", "less"] },
           note: { type: "string", description: "One sentence on how it works with their coloring" },
+          kind: { type: "string", enum: ["natural", "bolder"], description: "natural: close to their own color; bolder: a clear change" },
+          upkeep: { type: "string", enum: ["low", "medium", "high"], description: "How much upkeep it needs (root touch-ups, toning, fading)" },
         },
-        required: ["family", "name", "hex", "rating", "note"],
+        required: ["family", "name", "hex", "rating", "note", "kind", "upkeep"],
         additionalProperties: false,
       },
     },
     finalStyle: { type: "string", description: "The single most suitable hairstyle, described in one line" },
     finalColor: { type: "string", description: "The single most suitable hair color, in one line" },
     finalWhy: { type: "string", description: "Two sentences on why together they suit them" },
+    askFor: { type: "string", description: "What to tell their hairstylist, two or three sentences in plain words (cut, layers, bangs, parting, color)" },
     confidence: { type: "string", enum: ["high", "medium", "low"] },
     limits: { type: "string", description: "What may have affected the reading (hair tied back, hats, lighting, dyed hair), or empty" },
   },
-  required: ["photoUsable", "photoIssue", "headline", "summary", "keywords", "styles", "colors", "finalStyle", "finalColor", "finalWhy", "confidence", "limits"],
+  required: ["photoUsable", "photoIssue", "headline", "summary", "keywords", "styles", "colors", "finalStyle", "finalColor", "finalWhy", "askFor", "confidence", "limits"],
   additionalProperties: false,
 };
 
@@ -931,6 +990,7 @@ type HairAnswer = {
   finalStyle: string;
   finalColor: string;
   finalWhy: string;
+  askFor?: string;
   confidence: "high" | "medium" | "low";
   limits: string;
 };
@@ -945,9 +1005,22 @@ function hairReport(a: HairAnswer): StudioReportData {
   );
   const colors = a.colors
     .filter((c) => isHex(c.hex))
-    .slice(0, 8)
-    .map((c) => ({ family: c.family.slice(0, 40), name: c.name.slice(0, 40), hex: c.hex.toUpperCase(), rating: c.rating, note: short(c.note ?? "", 200) }));
-  const extra: HairExtra = { styles, colors, final: { style: short(a.finalStyle, 160), color: short(a.finalColor, 160), why: short(a.finalWhy, 500) } };
+    .slice(0, 9)
+    .map((c) => ({
+      family: c.family.slice(0, 40),
+      name: c.name.slice(0, 40),
+      hex: c.hex.toUpperCase(),
+      rating: c.rating,
+      note: short(c.note ?? "", 200),
+      ...(c.kind === "natural" || c.kind === "bolder" ? { kind: c.kind } : {}),
+      ...(c.upkeep === "low" || c.upkeep === "medium" || c.upkeep === "high" ? { upkeep: c.upkeep } : {}),
+    }));
+  const extra: HairExtra = {
+    styles,
+    colors,
+    final: { style: short(a.finalStyle, 160), color: short(a.finalColor, 160), why: short(a.finalWhy, 500) },
+    ...(a.askFor ? { askFor: short(a.askFor, 500) } : {}),
+  };
   return {
     headline: a.headline.slice(0, 80),
     summary: a.summary.slice(0, 600),
@@ -975,24 +1048,27 @@ const PRACTICE_HAIR: HairAnswer = {
     practiceStyle("texture", "Wavy", "recommended"),
     practiceStyle("texture", "Curly", "alternative"),
     practiceStyle("bangs", "With bangs", "alternative"),
+    practiceStyle("bangs", "Curtain bangs", "recommended"),
     practiceStyle("bangs", "Without bangs", "recommended"),
     practiceStyle("parting", "Center part", "alternative"),
     practiceStyle("parting", "Side part", "recommended"),
     practiceStyle("parting", "Deep side part", "less"),
     practiceStyle("cut", "Layered", "recommended"),
+    practiceStyle("cut", "Face-framing layers", "recommended"),
     practiceStyle("cut", "Blunt", "alternative"),
   ],
   colors: [
-    { family: "Black / natural dark brown", name: "Soft black", hex: "#2B2420", rating: "recommended", note: "Practice" },
-    { family: "Cool brown", name: "Mocha", hex: "#4A3A33", rating: "alternative", note: "Practice" },
-    { family: "Warm brown", name: "Chestnut", hex: "#6E4B33", rating: "recommended", note: "Practice" },
-    { family: "Ash brown", name: "Ash brown", hex: "#6B6157", rating: "less", note: "Practice" },
-    { family: "Burgundy", name: "Black cherry", hex: "#4A1F2A", rating: "alternative", note: "Practice" },
-    { family: "Fashion", name: "Copper", hex: "#9A4F2A", rating: "alternative", note: "Practice" },
+    { family: "Black / natural dark brown", name: "Soft black", hex: "#2B2420", rating: "recommended", note: "Practice", kind: "natural", upkeep: "low" },
+    { family: "Cool brown", name: "Mocha", hex: "#4A3A33", rating: "alternative", note: "Practice", kind: "natural", upkeep: "low" },
+    { family: "Warm brown", name: "Chestnut", hex: "#6E4B33", rating: "recommended", note: "Practice", kind: "natural", upkeep: "medium" },
+    { family: "Ash brown", name: "Ash brown", hex: "#6B6157", rating: "less", note: "Practice", kind: "natural", upkeep: "medium" },
+    { family: "Burgundy", name: "Black cherry", hex: "#4A1F2A", rating: "alternative", note: "Practice", kind: "bolder", upkeep: "medium" },
+    { family: "Fashion", name: "Copper", hex: "#9A4F2A", rating: "alternative", note: "Practice", kind: "bolder", upkeep: "high" },
   ],
   finalStyle: "Practice: long, soft layers with a side part",
   finalColor: "Practice: chestnut brown",
   finalWhy: "Practice text: why this combination suits you.",
+  askFor: "Practice: long layers starting at the chin, soft curtain bangs, a side part, and a warm chestnut gloss.",
   confidence: "medium",
   limits: "Practice data: no photo was read.",
 };
@@ -1006,7 +1082,7 @@ export async function analyzeHair(portrait: { bytes: Uint8Array; mediaType: stri
 
   const message = await anthropic.messages.create({
     model: OUTFIT_MODEL,
-    max_tokens: 8000,
+    max_tokens: 10000,
     output_config: { format: { type: "json_schema", schema: HAIR_SCHEMA } },
     messages: [
       {
@@ -1026,7 +1102,8 @@ export async function analyzeHair(portrait: { bytes: Uint8Array; mediaType: stri
               "",
               "Write a personal hair guide from this portrait: rate every hairstyle option listed (recommended, alternative",
               "or less preferred) with how it changes their look, rate every hair color family with a realistic shade and",
-              "accurate HEX code, and give the single best hairstyle and color.",
+              "accurate HEX code (say whether each is natural or bolder, and its upkeep), and give the single best hairstyle",
+              "and color, plus what to tell their hairstylist in plain words.",
             ].join("\n"),
           },
         ],

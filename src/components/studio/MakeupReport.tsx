@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BeforeAfter, Checklist, Chip, Cover, Panel, Why, shortDay } from "@/components/studio/board";
+import { BeforeAfter, Checklist, Cover, Panel, Why, shortDay } from "@/components/studio/board";
 import { drawMakeup, prepareMakeup, type MakeupCanvas } from "@/lib/makeupPreview";
 import type { NotedSwatch } from "@/lib/studioColor";
-import type { MakeupExtra } from "@/lib/studioMakeup";
+import type { MakeupExtra, MakeupShade } from "@/lib/studioMakeup";
 import type { StudioModule, StudioReportData } from "@/lib/studioModules";
 import { topPicks } from "@/lib/studioPicks";
 
@@ -88,9 +88,50 @@ function MakeupMirror({ portrait, shades }: { portrait: string | null; shades: M
   );
 }
 
+/** One kind of shade (lips, blush…): tap one to see its finish, undertone, when to wear it, and why. */
+function ShadeRow({ title, list, picked, onPick }: { title: string; list: MakeupShade[]; picked: string | null; onPick: (key: string) => void }) {
+  const open = list.find((s) => `${title}-${s.name}` === picked);
+  return (
+    <div>
+      <p className="mb-1.5 text-[12px] font-semibold text-[#5d6874]">{title}</p>
+      <ul className="flex flex-wrap gap-x-2 gap-y-2">
+        {list.map((s) => {
+          const key = `${title}-${s.name}`;
+          return (
+            <li key={key} className="w-[60px]">
+              <button onClick={() => onPick(key)} aria-pressed={key === picked} className="flex w-full flex-col items-center">
+                <span
+                  className={`h-10 w-10 rounded-full shadow-[inset_0_-3px_6px_rgba(0,0,0,0.18)] ${key === picked ? "ring-2 ring-[#121821] ring-offset-2" : ""}`}
+                  style={{ background: s.hex }}
+                />
+                <span className="mt-1 line-clamp-2 text-center text-[10.5px] leading-tight text-[#4f5b66]">{s.name}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {open && (
+        <div className="mt-2 rounded-[12px] bg-[#f6f7f8] px-3 py-2">
+          <p className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold text-[#121821]">
+            {open.name}
+            {[open.finish, open.undertone, open.when].filter(Boolean).map((t) => (
+              <span key={t} className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold capitalize text-[#5d6874]">
+                {t}
+              </span>
+            ))}
+          </p>
+          {open.note && <p className="mt-1 text-[12px] text-[#4f5b66]">{open.note}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The Personal Makeup Guide as a board: verdict, try-on of lips and blush, short tips and shade rows. */
 export function MakeupReport({ module, data, portrait, createdAt }: { module: StudioModule; data: StudioReportData; portrait: string | null; createdAt: string }) {
   const x = data.extra as MakeupExtra;
+  const [picked, setPicked] = useState<string | null>(null);
+  const pick = (key: string) => setPicked((p) => (p === key ? null : key));
   const tips = [
     ["Base", x.recommendations.base],
     ["Brows", x.recommendations.brows],
@@ -116,30 +157,48 @@ export function MakeupReport({ module, data, portrait, createdAt }: { module: St
           <MakeupMirror portrait={portrait} shades={x.shades} />
         </Panel>
 
-        <Panel module={module} title="Your shades">
+        <Panel module={module} title="Your shades" note="tap for details">
           <div className="flex flex-col gap-4">
             {(
               [
-                ["Eyeshadow", x.shades.eyeshadow],
-                ["Blush", x.shades.blush],
                 ["Lips", x.shades.lipstick],
+                ["Blush", x.shades.blush],
+                ["Eyeshadow", x.shades.eyeshadow],
                 ["Brows", x.shades.brow],
               ] as const
-            ).map(([title, list]) =>
-              list.length ? (
-                <div key={title}>
-                  <p className="mb-1.5 text-[12px] font-semibold text-[#5d6874]">{title}</p>
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-2">
-                    {list.map((s) => (
-                      <Chip key={s.hex + s.name} swatch={s} />
-                    ))}
-                  </ul>
-                </div>
-              ) : null
+            ).map(([title, list]) => (list.length ? <ShadeRow key={title} title={title} list={list} picked={picked} onPick={pick} /> : null))}
+            {x.goEasy && x.goEasy.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-[12px] font-semibold text-rose-700">✕ Go easy on</p>
+                <ul className="flex flex-wrap gap-x-2 gap-y-2">
+                  {x.goEasy.map((s) => (
+                    <li key={s.hex + s.name} title={s.note} className="flex w-[60px] flex-col items-center">
+                      <span className="h-10 w-10 rounded-full shadow-[inset_0_-3px_6px_rgba(0,0,0,0.18)]" style={{ background: s.hex }} />
+                      <span className="mt-1 line-clamp-2 text-center text-[10.5px] leading-tight text-[#4f5b66]">{s.name}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Why text={x.goEasy.map((s) => `${s.name}: ${s.note ?? ""}`).join(" ")} label="Why" />
+              </div>
             )}
           </div>
         </Panel>
       </div>
+
+      {x.looks && x.looks.length > 0 && (
+        <Panel module={module} title="Your looks">
+          <ul className="grid gap-2.5 sm:grid-cols-3">
+            {x.looks.map((l) => (
+              <li key={l.name} className="rounded-[14px] bg-[#f6f7f8] p-3">
+                <p className="text-[13px] font-semibold" style={{ color: module.accent }}>
+                  {l.name}
+                </p>
+                <p className="mt-1 text-[12.5px] leading-snug text-[#4f5b66]">{l.recipe}</p>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       <Panel module={module} title="How to do it">
         <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">

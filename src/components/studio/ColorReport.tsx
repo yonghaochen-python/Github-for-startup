@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Checklist, Cover, Panel, Thumb, VerdictRow, Why, shortDay, useRecolored } from "@/components/studio/board";
-import { FAMILY_NAMES, SEASON_INFO, type Adornment, type ClosetColorPick, type ColorExtra, type ColorRating, type RatedSwatch } from "@/lib/studioColor";
+import { FAMILY_NAMES, SEASON_INFO, type ColorFamily, type Adornment, type ClosetColorPick, type ColorExtra, type ColorRating, type RatedSwatch } from "@/lib/studioColor";
 import type { StudioModule, StudioReportData } from "@/lib/studioModules";
 import { topPicks } from "@/lib/studioPicks";
 import { ChoiceButtons } from "@/components/studio/StyleChoiceButtons";
@@ -137,14 +137,90 @@ function FullPalette({ module, x }: { module: StudioModule; x: ColorExtra }) {
   );
 }
 
+type Pair = { key: string; label: string; best: { name: string; hex: string; note?: string }; less: { name: string; hex: string; note?: string } };
+
+// Families where the difference shows most near the face come first (pinks vs peaches, black vs charcoal…).
+const PAIR_ORDER: ColorFamily[] = ["pinks", "neutrals", "reds", "blues", "greens", "oranges", "purples", "yellows", "browns"];
+
+/** Pairs to compare: in each family, their best color against one that's less flattering near the face. */
+function comparePairs(x: ColorExtra): Pair[] {
+  if (x.families?.length) {
+    return PAIR_ORDER.flatMap((family) => {
+      const f = x.families!.find((v) => v.family === family);
+      const best = f?.colors.find((c) => c.rating === "best");
+      const less = f?.colors.find((c) => c.rating === "less");
+      return best && less ? [{ key: family, label: family === "neutrals" ? "Neutrals" : FAMILY_NAMES[family], best, less }] : [];
+    }).slice(0, 6);
+  }
+  // Older reports: their best colors against the ones to go easy on.
+  return x.groups.clothing.slice(0, 3).flatMap((best, i) => {
+    const less = x.groups.lessHarmonious[i];
+    return less ? [{ key: `p${i}`, label: `${i + 1}`, best, less }] : [];
+  });
+}
+
+/** Side by side: the same photo in two colors of one family, best vs less flattering. Made on the device (free). */
+function ColorCompare({ module, pairs, of }: { module: StudioModule; pairs: Pair[]; of: (hex: string) => string | null }) {
+  const [at, setAt] = useState(0);
+  const pair = pairs[Math.min(at, pairs.length - 1)];
+  if (!pair) return null;
+  const side = (c: Pair["best"], best: boolean) => {
+    const image = of(c.hex);
+    return (
+      <figure className="min-w-0">
+        <div className="aspect-[4/5] overflow-hidden rounded-[14px]" style={{ background: c.hex }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- their own photo, recolored on the device */}
+          {image && <img src={image} alt={`You in ${c.name}`} className="h-full w-full object-cover" />}
+        </div>
+        <figcaption className={`mt-1.5 truncate text-center text-[12.5px] font-semibold ${best ? "text-emerald-700" : "text-rose-700"}`}>
+          {best ? "✓" : "✕"} {c.name}
+        </figcaption>
+      </figure>
+    );
+  };
+  return (
+    <Panel module={module} title="Side by side">
+      {pairs.length > 1 && (
+        <div role="tablist" aria-label="Color families" className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+          {pairs.map((p, i) => (
+            <button
+              key={p.key}
+              role="tab"
+              aria-selected={p === pair}
+              onClick={() => setAt(i)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold ${p === pair ? "bg-[#121821] text-white" : "bg-[#f1f3f5] text-[#2b3540]"}`}
+            >
+              <span className="flex" aria-hidden>
+                <span className="h-3 w-3 rounded-full ring-1 ring-white" style={{ background: p.best.hex }} />
+                <span className="-ml-1 h-3 w-3 rounded-full ring-1 ring-white" style={{ background: p.less.hex }} />
+              </span>
+              {p.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="mx-auto grid max-w-[420px] grid-cols-2 gap-3">
+        {side(pair.best, true)}
+        {side(pair.less, false)}
+      </div>
+      {pair.best.note && <p className="mt-3 text-center text-[12.5px] text-[#4f5b66]">{pair.best.note}</p>}
+    </Panel>
+  );
+}
+
 /** The Seasonal Color Analysis as a board: verdict, the four seasons at a glance, and ✓ / ○ / ✗ rows on your photo. */
 export function ColorReport({ module, data, portrait, createdAt }: { module: StudioModule; data: StudioReportData; portrait: string | null; createdAt: string }) {
   const x = data.extra as ColorExtra;
   const best = [...x.groups.clothing, ...x.groups.accents].slice(0, 6);
   const okay = x.groups.neutrals.slice(0, 4);
   const avoid = x.groups.lessHarmonious.slice(0, 4);
+  const pairs = comparePairs(x);
   // The same photo with only the top recolored, made on the device.
-  const { pictures, of } = useRecolored(portrait, [...best, ...okay, ...avoid].map((s) => s.hex), "top");
+  const { pictures, of } = useRecolored(
+    portrait,
+    [...new Set([...best, ...okay, ...avoid, ...pairs.flatMap((p) => [p.best, p.less])].map((s) => s.hex))],
+    "top"
+  );
   const quadrant = ["spring", "summer", "autumn", "winter"] as const;
 
   return (
@@ -225,6 +301,8 @@ export function ColorReport({ module, data, portrait, createdAt }: { module: Stu
           <Why text={data.sections.find((s) => s.title === "How to wear it")?.body ?? ""} label="How to wear them" />
         </Panel>
       </div>
+
+      <ColorCompare module={module} pairs={pairs} of={of} />
 
       <FullPalette module={module} x={x} />
 
