@@ -49,6 +49,8 @@ model User {
   styleFeedback        StyleFeedback[]
   /// Their own words about their style (e.g. "I never wear skirts"); always wins over the AI's suggestions.
   styleNote            String?
+  /// Wardrobe insights: the closet's mix when last seen (JSON), to notice a real change and offer a refresh.
+  wardrobeSnapshot     String?
   /// When the welcome steps were finished or skipped (null: show them). Existing accounts were marked at sign-up.
   onboardedAt          DateTime?
 

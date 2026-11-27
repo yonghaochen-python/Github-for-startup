@@ -365,7 +365,8 @@ export default function StudioPage() {
     let ignore = false;
     let ids: string[] = [];
     try {
-      ids = JSON.parse(localStorage.getItem(PICKS_KEY) ?? "[]");
+      // ?fresh=1 (the closet has grown): new free picks from the whole closet, not last visit's.
+      ids = searchParams.get("fresh") === "1" ? [] : JSON.parse(localStorage.getItem(PICKS_KEY) ?? "[]");
     } catch {}
     Promise.all(
       (Array.isArray(ids) ? ids.slice(0, 3) : []).map((id) =>
