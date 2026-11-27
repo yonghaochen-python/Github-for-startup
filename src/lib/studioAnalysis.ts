@@ -121,10 +121,6 @@ const COLOR_SCHEMA = {
     summary: { type: "string", description: "Two or three sentences: their coloring and the recommendation" },
     explanation: { type: "string", description: "Why this season: what in their skin, hair and eyes points to it" },
     keywords: { type: "array", items: { type: "string" }, description: "4 to 6 aesthetic keywords for the palette (not personality)" },
-    clothing: { type: "array", items: swatchSchema, description: "8 recommended clothing colors" },
-    neutrals: { type: "array", items: swatchSchema, description: "4 or 5 neutrals" },
-    accents: { type: "array", items: swatchSchema, description: "4 accent colors" },
-    lessHarmonious: { type: "array", items: swatchSchema, description: "4 colors that may create less harmony near the face" },
     howToWear: { type: "string", description: "Two sentences of practical advice: where to place colors, combining them" },
     palette: {
       type: "array",
@@ -182,10 +178,6 @@ const COLOR_SCHEMA = {
     "summary",
     "explanation",
     "keywords",
-    "clothing",
-    "neutrals",
-    "accents",
-    "lessHarmonious",
     "howToWear",
     "palette",
     "jewelry",
@@ -213,10 +205,11 @@ type ColorAnswer = {
   summary: string;
   explanation: string;
   keywords: string[];
-  clothing: NotedSwatch[];
-  neutrals: NotedSwatch[];
-  accents: NotedSwatch[];
-  lessHarmonious: NotedSwatch[];
+  /** Older answers (and practice data) only: new ones give the full palette and these are made from it. */
+  clothing?: NotedSwatch[];
+  neutrals?: NotedSwatch[];
+  accents?: NotedSwatch[];
+  lessHarmonious?: NotedSwatch[];
   howToWear: string;
   palette: { family: ColorFamily; colors: RatedSwatch[] }[];
   jewelry: Adornment[];
@@ -255,6 +248,29 @@ function cleanAdornments(list: Adornment[]): Adornment[] {
 }
 
 /** The report as pages show it, from the AI's answer (or the practice answer). */
+/**
+ * The short lists (wear near the face, neutrals, accents, go easy on) made from the full palette, so the AI is asked
+ * for the colors once (asking twice made the answer format too large). Taken a family at a time, for variety.
+ */
+function groupsFrom(families: ReturnType<typeof cleanFamilies>): ColorExtra["groups"] {
+  const colorful = families.filter((f) => f.family !== "neutrals");
+  const take = (rating: RatedSwatch["rating"], from: typeof families) => {
+    const lists = from.map((f) => f.colors.filter((c) => c.rating === rating));
+    const out: NotedSwatch[] = [];
+    for (let i = 0; lists.some((l) => l[i]); i++) for (const l of lists) if (l[i]) out.push({ name: l[i].name, hex: l[i].hex, note: l[i].note });
+    return out;
+  };
+  const best = take("best", colorful);
+  const good = take("good", colorful);
+  const neutralsFamily = families.filter((f) => f.family === "neutrals");
+  return {
+    clothing: best.slice(0, 8),
+    accents: [...best.slice(8), ...good].slice(0, 4),
+    neutrals: [...take("best", neutralsFamily), ...take("good", neutralsFamily)].slice(0, 5),
+    lessHarmonious: take("less", families).slice(0, 4),
+  };
+}
+
 function colorReport(a: ColorAnswer, closet: ClothingItem[] = []): StudioReportData {
   const byId = new Map(closet.map((item) => [item.id, item]));
   const picks = (list: { id: string; note: string }[], max: number, skip: Set<string>) =>
@@ -275,7 +291,7 @@ function colorReport(a: ColorAnswer, closet: ClothingItem[] = []): StudioReportD
     secondary: a.hasSecondary && a.secondary.season !== a.primary.season ? a.secondary : null,
     characteristics: a.characteristics,
     explanation: a.explanation,
-    groups: { clothing: clean(a.clothing, 10), neutrals: clean(a.neutrals, 6), accents: clean(a.accents, 6), lessHarmonious: clean(a.lessHarmonious, 6) },
+    groups: a.clothing ? { clothing: clean(a.clothing, 10), neutrals: clean(a.neutrals ?? [], 6), accents: clean(a.accents ?? [], 6), lessHarmonious: clean(a.lessHarmonious ?? [], 6) } : groupsFrom(cleanFamilies(a.palette ?? [])),
     ...(best.length || nearFace.length ? { closet: { best, nearFace } } : {}),
     families: cleanFamilies(a.palette ?? []),
     adornments: cleanAdornments(a.jewelry ?? []),
@@ -411,9 +427,8 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
               "3. Only then score the four seasons and choose the primary season and subtype (a secondary one only if it",
               "   truly fits). Every choice must follow from steps 1–2: Spring warm+clear+light-to-medium, Summer",
               "   cool+soft+light-to-medium, Autumn warm+soft+medium-to-deep, Winter cool+clear+high contrast.",
-              "4. Build their palette with real, specific color names and accurate HEX codes that match the subtype's",
-              "   temperature, depth and softness (not generic lists). Keywords describe the palette, never the person.",
-              "   Also give the full palette family by family (reds, pinks, oranges, yellows, greens, blues, purples, browns,",
+              "4. Build their palette with real, specific color names and accurate HEX codes (not generic lists). Keywords",
+              "   describe the palette, never the person. Give the full palette family by family (reds, pinks, oranges, yellows, greens, blues, purples, browns,",
               "   neutrals incl. their black, white, grey, beige and navy), rating each color for them, so they know how every",
               "   kind of color works on them, not only the best few. Then jewelry: 8-12 metals and gemstones of any kind",
               "   (opal, emerald, amethyst, platinum… not only the usual few), and hair-color directions. Rate each by how it",
