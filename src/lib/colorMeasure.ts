@@ -146,6 +146,14 @@ export async function measureColors(photo: Blob): Promise<ColorMeasure | null> {
     // Where the eye whites should be, nothing light: sunglasses, closed eyes or deep shadow. The eyes' color can't be
     // read then either (it would be the lenses).
     const eyesVisible = Boolean(eyeWhite && luma(eyeWhite) >= Math.max(70, luma(skinRaw) * 0.9));
+    // Sunglasses (or anything dark over the eyes): the whole eye area, corner to corner, much darker than the skin.
+    // Small eyes in a far-away photo or closed eyes don't look like this, so they aren't mistaken for it.
+    const eyeArea = [LEFT_EYE, RIGHT_EYE].flatMap((eye) => {
+      const [a, b] = eye.corners.map((c) => pts[c]);
+      return patch(img, lerp(a, b, 0.5), Math.max(2, dist(a, b) * 0.45));
+    });
+    const eyeAreaLuma = eyeArea.length ? eyeArea.reduce((sum, p) => sum + luma(p), 0) / eyeArea.length : 255;
+    const eyesCovered = !eyesVisible && eyeAreaLuma < luma(skinRaw) * 0.5;
     const light = lightFrom(eyesVisible ? eyeWhite : null);
     const eyesRaw = eyesVisible ? middle([...irisPixels(img, pts, LEFT_EYE), ...irisPixels(img, pts, RIGHT_EYE)], 0.15, 0.7) : null;
     const lipsRaw = middle([...patch(img, lerp(pts[UPPER_LIP[0]], pts[UPPER_LIP[1]], 0.5), faceW * 0.02), ...patch(img, lerp(pts[LOWER_LIP[0]], pts[LOWER_LIP[1]], 0.5), faceW * 0.025)]);
@@ -163,7 +171,7 @@ export async function measureColors(photo: Blob): Promise<ColorMeasure | null> {
     const eyes = eyesRaw ? measured(eyesRaw, light.gains) : null;
     const lips = lipsRaw ? measured(lipsRaw, light.gains) : null;
     return {
-      lighting: { cast: light.cast, strength: light.strength, corrected: light.corrected, faceBrightness: round1(toLab(skinRaw).L), eyesVisible },
+      lighting: { cast: light.cast, strength: light.strength, corrected: light.corrected, faceBrightness: round1(toLab(skinRaw).L), eyesVisible, eyesCovered },
       skin,
       hair,
       eyes,

@@ -141,7 +141,9 @@ export default function StylistPage() {
                               ? "Update"
                               : id === "color" && state.freeColor
                                 ? "Free"
-                                : "1 credit";
+                                : id !== "color" && statusOf("color") === "none"
+                                  ? "1 credit · best after colors"
+                                  : "1 credit";
                       // The saved report's top picks: a name (season, style, look) and its colors.
                       const picks = state.reports[id]?.picks ?? [];
                       const summary = picks.find((p) => p.value) ?? null;

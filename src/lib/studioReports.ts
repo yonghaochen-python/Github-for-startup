@@ -137,6 +137,12 @@ export async function generateReport(
   const busy = await prisma.studioReport.findFirst({ where: { userId, module, status: "generating" }, select: { id: true } });
   if (busy) throw new ReportError("busy", "This analysis is already being made. It'll be ready in a moment.");
 
+  // A photo whose colors can't be read well isn't sent to the AI (no cost, no credit): sunglasses over the eyes hide
+  // the eyes and the light check, which makes skin read warmer than it is.
+  if (measure?.lighting.eyesCovered) {
+    throw new ReportError("unusable", "Your sunglasses hide your eyes, so your colors can't be read well. Use a photo without them, in daylight.");
+  }
+
   // The account's first real Color Analysis is free (lib/freeColorReport), unless they chose to use a credit.
   const free = module === "color" && !options.useCredit ? await claimFreeColor(userId, options.network ?? null) : ({ state: "none" } as const);
   if (free.state === "limit") throw new ReportError("free_limit", free.message);
@@ -230,6 +236,21 @@ async function coloringNotes(userId: string, measure: ColorMeasure | null): Prom
   if (color) {
     parts.push(
       `Their color analysis is already made: ${color.season}${color.secondary ? ` (also ${color.secondary})` : ""}, ${color.undertone} undertone. Best colors: ${color.best.map((s) => s.name).join(", ")}. Neutrals: ${color.neutrals.map((s) => s.name).join(", ")}. Less flattering: ${color.avoid.map((s) => s.name).join(", ")}. Build on it so the reports agree; only depart from it when the photo clearly shows otherwise, and then say why.`
+    );
+  }
+  if (!color) {
+    // No color analysis yet: read their coloring as carefully as it does, instead of trusting the photo's colors.
+    parts.push(
+      [
+        "Their color analysis isn't made yet, so judge their coloring carefully before recommending any colors:",
+        "first the light (warm lamps make almost anyone look warm and golden, shade and screens look cool, filters",
+        "flatten everything; check neutral references like the whites of the eyes, teeth or white clothing), then",
+        "the undertone under any surface redness or tan, depth, softness and contrast, and only then the colors.",
+        "Don't default to warm, earthy palettes: dark hair with lighter skin is often cool or high contrast, and cool",
+        "or neutral undertones are often read as warm in yellowish light. Recommend colors that make the face look",
+        "brighter and clearer, never dull. When the photo can't be trusted (indoor light, sunglasses, filters), say so",
+        "in the limits and keep color advice cautious.",
+      ].join(" ")
     );
   }
   if (measure) parts.push(`Measured on their device from the photo's real pixels (corrected for the light when possible); use as evidence for their actual colors:\n${describeMeasure(measure)}`);

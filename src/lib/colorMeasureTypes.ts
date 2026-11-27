@@ -30,6 +30,8 @@ export type ColorMeasure = {
     faceBrightness: number;
     /** False when the eye whites can't be seen (sunglasses, closed eyes, deep shadow). */
     eyesVisible: boolean;
+    /** Sunglasses (or something dark) over the eyes. */
+    eyesCovered: boolean;
   };
   skin: MeasuredColor;
   hair: MeasuredColor | null;
@@ -71,6 +73,7 @@ export function cleanColorMeasure(raw: unknown): ColorMeasure | null {
       corrected: lighting.corrected === true,
       faceBrightness: num(lighting.faceBrightness, 0, 100) ?? skin.L,
       eyesVisible: lighting.eyesVisible !== false,
+      eyesCovered: lighting.eyesCovered === true,
     },
     skin,
     hair: cleanColor(m.hair),
