@@ -88,6 +88,44 @@ const EDITS = [
     pc: { path: "/s2s/v2.0/task/hair-style", body: { template_id: "female_long_wavy" } },
     flux: "Change her hairstyle to long, soft, loose waves, in her own dark brown hair color.",
   },
+  // Fix-up round (Perfect Corp only): skin smoothing off, stronger makeup, darker and less pink hair shades.
+  {
+    id: "makeup-everyday-v2",
+    pc: {
+      path: "/s2s/v2.0/task/makeup-vto",
+      body: {
+        effects: [
+          { category: "skin_smooth", skinSmoothStrength: 0, skinSmoothColorIntensity: 0 },
+          { category: "lip_color", shape: { name: "original" }, style: { type: "full" }, palettes: [{ color: "#B5707A", texture: "satin", colorIntensity: 75 }] },
+          { category: "blush", pattern: { name: "1color1" }, palettes: [{ color: "#D99A9A", texture: "matte", colorIntensity: 55 }] },
+          { category: "eye_shadow", pattern: { name: "1color1" }, palettes: [{ color: "#9C8573", texture: "matte", colorIntensity: 65 }] },
+        ],
+      },
+    },
+  },
+  {
+    id: "makeup-evening-v2",
+    pc: {
+      path: "/s2s/v2.0/task/makeup-vto",
+      body: {
+        effects: [
+          { category: "skin_smooth", skinSmoothStrength: 0, skinSmoothColorIntensity: 0 },
+          { category: "lip_color", shape: { name: "original" }, style: { type: "full" }, palettes: [{ color: "#8E3A59", texture: "matte", colorIntensity: 85 }] },
+          { category: "blush", pattern: { name: "1color1" }, palettes: [{ color: "#C77D8E", texture: "satin", glowStrength: 40, colorIntensity: 60 }] },
+          {
+            category: "eye_shadow",
+            pattern: { name: "2colors1" },
+            palettes: [
+              { color: "#6A4A5A", texture: "shimmer", shimmerColor: "#D8C3D0", shimmerIntensity: 40, colorIntensity: 80 },
+              { color: "#9C8573", texture: "matte", colorIntensity: 70 },
+            ],
+          },
+        ],
+      },
+    },
+  },
+  { id: "hair-cool-brown-v2", pc: { path: "/s2s/v2.0/task/hair-color", body: { pattern: { name: "full" }, palettes: [{ color: "#3F3431", color_intensity: 55, shine_intensity: 30 }] } } },
+  { id: "hair-black-cherry-v2", pc: { path: "/s2s/v2.0/task/hair-color", body: { pattern: { name: "full" }, palettes: [{ color: "#35141D", color_intensity: 60, shine_intensity: 30 }] } } },
 ].filter((e) => !only.length || only.includes(e.id));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -149,6 +187,7 @@ for (const edit of EDITS) {
     ["perfect", () => runPc(edit, fileId)],
     ["flux", () => runFlux(edit, b64)],
   ]) {
+    if (who === "flux" && !edit.flux) continue;
     const out = join(outDir, `${edit.id}-${who}.jpg`);
     if (existsSync(out)) {
       console.log(`${edit.id} ${who}: already made`);
