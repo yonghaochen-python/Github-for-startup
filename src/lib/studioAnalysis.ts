@@ -59,7 +59,10 @@ const ratedSwatchSchema = {
     name: { type: "string" },
     hex: { type: "string", description: "#RRGGBB" },
     rating: { type: "string", enum: [...COLOR_RATINGS], description: "best: lights them up; good: works; less: less flattering near the face" },
-    note: { type: "string", description: "A few words: why, for their coloring" },
+    note: {
+      type: "string",
+      description: "Always, for every rating (best, good and less): why, in a few words, by what it does to their face (e.g. brightens the skin, makes the eyes stand out; or casts shadows, looks gray against the skin)",
+    },
   },
   required: ["name", "hex", "rating", "note"],
   additionalProperties: false,
@@ -83,8 +86,13 @@ const COLOR_SCHEMA = {
       type: "string",
       description: "Then, before choosing anything: the skin (surface and undertone), hair and eyes as they really are, their depth, softness and contrast",
     },
-    photoUsable: { type: "boolean", description: "False if no face is clearly visible, or the light is too colored to read their coloring" },
-    photoIssue: { type: "string", description: "When not usable: what to change, kindly (else empty)" },
+    lightingReliable: {
+      type: "boolean",
+      description:
+        "False when the light can't be trusted enough to read their natural coloring: a strong colored cast with nothing trustworthy to check it against, mixed light (e.g. warm lamp on one side, window on the other), heavy filters or beauty mode, or a face that's very dark or washed out",
+    },
+    photoUsable: { type: "boolean", description: "False if no face is clearly visible, or the light can't be trusted (lightingReliable false)" },
+    photoIssue: { type: "string", description: "When not usable: what to change, kindly and specifically (e.g. 'face a window in daylight, no lamps or filters'); else empty" },
     seasons: {
       type: "array",
       description: "All four seasons, each scored 0-100 for how well its palette harmonizes with them",
@@ -162,6 +170,7 @@ const COLOR_SCHEMA = {
   required: [
     "lightingRead",
     "observations",
+    "lightingReliable",
     "photoUsable",
     "photoIssue",
     "seasons",
@@ -192,6 +201,7 @@ const COLOR_SCHEMA = {
 type ColorAnswer = {
   lightingRead: string;
   observations: string;
+  lightingReliable?: boolean;
   photoUsable: boolean;
   photoIssue: string;
   seasons: { season: Season; score: number; note: string }[];
@@ -386,9 +396,13 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
               "",
               "Work in this order, writing each step down before the next:",
               "1. The light (lightingRead). Photos lie about color: warm lamps make almost anyone look like an Autumn, shade",
-              "   and screens push towards Summer or Winter, filters and beauty modes flatten everything. Judge the light's",
-              "   color from neutral references (the whites of the eyes, teeth, any white or gray clothing or wall) and from",
-              "   the measurements below, and read their coloring as it would look in daylight.",
+              "   and screens push towards Summer or Winter, filters and beauty modes flatten everything. Use the whites of",
+              "   the eyes, teeth and any white or gray clothing or wall as clues to the light's color, never as certain",
+              "   neutrals: eye whites can be slightly yellow or pink, teeth are naturally off-white, and white clothes pick",
+              "   up color from the surroundings. Weigh them together with the measurements below (an estimate, not a lab",
+              "   reading), and read their coloring as it would look in daylight. If the clues disagree, the light is mixed,",
+              "   or the cast is too strong to see past, set lightingReliable to false and photoUsable to false, and say in",
+              "   photoIssue what kind of photo would work. A guess from untrustworthy light is worse than asking again.",
               "2. Their coloring (observations). Undertone: look past surface redness or tan to the base (golden/peachy =",
               "   warm, pink/rosy/blue = cool, both or neither = neutral, greenish-gold = olive). Value: how light or deep",
               "   skin, hair and eyes are together. Chroma: clear and bright vs soft and muted (muted eyes and ashy or",
@@ -404,6 +418,11 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
               "   kind of color works on them, not only the best few. Then jewelry: 8-12 metals and gemstones of any kind",
               "   (opal, emerald, amethyst, platinum… not only the usual few), and hair-color directions. Rate each by how it",
               "   looks against their face (best / good / less) and say why in a few words.",
+              "   Rate every color on its own, by holding it against what you observed in step 2 (undertone, depth,",
+              "   clarity, contrast), never only by whether it belongs to their season's usual palette: a color from another",
+              "   season can be best for them, and one from their own season can be less. Use the same test in every family",
+              "   (does it match their temperature, depth and softness, and does it light the face up or drain it), so a",
+              "   soft cool pink and a soft cool blue are judged alike. Give a reason for every rating, including every less.",
               "   The whole point: their best colors make the face look brighter, clearer and more awake (even skin, less",
               "   shadow, eyes that stand out); less harmonious ones make it look dull, sallow, gray or tired. Picture each",
               "   color under their chin and keep only those that light them up. Don't default to muted, earthy Autumn",
@@ -431,6 +450,10 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
   });
 
   const answer = JSON.parse(firstText(message)) as ColorAnswer;
+  // The light can't be trusted: ask for another photo rather than guess (no credit is used).
+  if (answer.lightingReliable === false) {
+    throw new PortraitUnusableError(answer.photoIssue || "The light in this photo makes your colors hard to read. Try a photo facing a window in daylight, with no lamps or filters.");
+  }
   if (!answer.photoUsable) throw new PortraitUnusableError(answer.photoIssue || "Your face isn't clear enough in this portrait. Try a front-facing photo in daylight.");
   const { input_tokens, output_tokens } = message.usage;
   return { data: colorReport(answer, closet), practice: false, inputTokens: input_tokens, outputTokens: output_tokens, costMicros: costMicros(input_tokens, output_tokens) };

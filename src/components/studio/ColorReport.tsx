@@ -203,7 +203,13 @@ function ColorCompare({ module, pairs, of }: { module: StudioModule; pairs: Pair
         {side(pair.best, true)}
         {side(pair.less, false)}
       </div>
-      {pair.best.note && <p className="mt-3 text-center text-[12.5px] text-[#4f5b66]">{pair.best.note}</p>}
+      {/* Why each: what it does to their face. */}
+      {(pair.best.note || pair.less.note) && (
+        <div className="mx-auto mt-3 grid max-w-[420px] grid-cols-2 gap-3 text-[12px] leading-snug text-[#4f5b66]">
+          <p>{pair.best.note}</p>
+          <p>{pair.less.note}</p>
+        </div>
+      )}
     </Panel>
   );
 }

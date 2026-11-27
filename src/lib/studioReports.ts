@@ -5,7 +5,7 @@ import { PortraitUnusableError, analyzeColor, analyzeHair, analyzeMakeup, analyz
 import type { StyledLook, StyledPiece } from "@/lib/closetLook";
 import { topPicks } from "@/lib/studioPicks";
 import { buildStyleProfile, type StyleProfile } from "@/lib/styleProfile";
-import { describeMeasure, type ColorMeasure } from "@/lib/colorMeasureTypes";
+import { describeMeasure, lightingProblem, type ColorMeasure } from "@/lib/colorMeasureTypes";
 import { describeChoices, styleChoicesFor } from "@/lib/styleChoices";
 import { claimFreeColor, notePaidColor, returnFreeColor, spendFreeColor } from "@/lib/freeColorReport";
 import { portraitReadiness, type ReportSummary, type StudioModuleId, type StudioReportData } from "@/lib/studioModules";
@@ -143,6 +143,9 @@ export async function generateReport(
   if (measure?.lighting.eyesCovered) {
     throw new ReportError("unusable", "Your sunglasses hide your eyes, so your colors can't be read well. Use a photo without them, in daylight.");
   }
+  // Light clearly too poor to read colors from (too dark, washed out, or a strong tint): asked again, free.
+  const badLight = module === "color" && measure ? lightingProblem(measure) : null;
+  if (badLight) throw new ReportError("unusable", badLight);
 
   // The account's first real Color Analysis is free (lib/freeColorReport), unless they chose to use a credit.
   const free = module === "color" && !options.useCredit ? await claimFreeColor(userId, options.network ?? null) : ({ state: "none" } as const);

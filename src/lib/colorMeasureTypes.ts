@@ -84,12 +84,25 @@ export function cleanColorMeasure(raw: unknown): ColorMeasure | null {
 }
 
 /** The measurements as a few lines for the AI. */
+/**
+ * A photo whose light is clearly too poor to read colors from, caught on the device before any AI call (free): a
+ * face too dark or washed out, or a color cast too strong to correct. Null when it looks fine (the AI checks more).
+ */
+export function lightingProblem(m: ColorMeasure): string | null {
+  const l = m.lighting;
+  // Low on purpose: deep skin tones measure dark even in good light, and must never be turned away for it.
+  if (l.faceBrightness < 12) return "Your face is too dark in this photo to read your colors. Try one facing a window in daylight.";
+  if (l.faceBrightness > 93) return "Your face is washed out by bright light in this photo. Try one in soft daylight, out of direct sun or flash.";
+  if (l.strength >= 1 && (l.cast === "green" || l.cast === "magenta")) return "The light in this photo has a strong color tint. Try one in daylight, away from colored lamps or screens.";
+  return null;
+}
+
 export function describeMeasure(m: ColorMeasure): string {
   const line = (label: string, c: MeasuredColor | null) =>
     c ? `${label}: ${c.hex}${c.rawHex !== c.hex ? ` (photo shows ${c.rawHex})` : ""}; lightness ${c.L}, chroma ${c.C}, hue angle ${c.h}°` : `${label}: not measured`;
   const light = m.lighting;
   return [
-    `Light in the photo: ${light.cast === "unknown" ? "couldn't be read (eye whites not clear)" : `${light.cast}${light.cast !== "neutral" ? `, strength ${light.strength} of 1` : ""}`}${light.corrected ? "; the colors below are corrected for it" : "; the colors below are as the photo shows them"}. Face brightness ${light.faceBrightness} of 100.`,
+    `Light in the photo: ${light.cast === "unknown" ? "couldn't be read (eye whites not clear)" : `${light.cast}${light.cast !== "neutral" ? `, strength ${light.strength} of 1` : ""}`}${light.corrected ? "; the colors below are roughly corrected for it using the eye whites (an estimate: eye whites are rarely pure white)" : "; the colors below are as the photo shows them"}. Face brightness ${light.faceBrightness} of 100.`,
     ...(light.eyesVisible ? [] : ["The eyes can't be seen (sunglasses, closed eyes or deep shadow): eye color unknown, and the light couldn't be checked against the eye whites."]),
     line("Skin (cheeks)", m.skin),
     line("Hair (approximate: may include background or hair color treatments)", m.hair),
