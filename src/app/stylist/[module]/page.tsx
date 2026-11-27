@@ -21,6 +21,7 @@ import { StyleReport } from "@/components/studio/StyleReport";
 import type { StyledPiece } from "@/lib/closetLook";
 import { drawReportCard } from "@/components/studio/reportCard";
 import type { ColorMeasure } from "@/lib/colorMeasureTypes";
+import { onboardingPath, setOnboardingPath } from "@/lib/onboardingPath";
 import { portraitUrl, useStudio } from "@/components/studio/useStudio";
 import { isStudioModule, portraitReadiness, studioModule, type ReportSummary, type StudioModule, type StudioReportData } from "@/lib/studioModules";
 
@@ -129,6 +130,8 @@ export default function StudioModulePage() {
   const mod = valid ? studioModule(id) : null;
   const { state, savePortrait } = useStudio();
   const { user, refreshUser } = useAuth();
+  // Just made their first analysis on the guided way in: their clothes come next (like Explore My Wardrobe).
+  const [clothesNext, setClothesNext] = useState(false);
   // The photo can be changed right here (opened from the report, or when the AI couldn't read it).
   const [changingPhoto, setChangingPhoto] = useState(false);
   const [photoProblem, setPhotoProblem] = useState(false);
@@ -226,8 +229,12 @@ export default function StudioModulePage() {
       if (!res.ok || !data.report) throw new Error(data.error ?? "This analysis couldn't be made. Please try again.");
       requestId.current = null;
       refreshCredits();
-      // The first analysis ends the guided first steps: the app bar comes back.
-      if (user?.onboarded === false) void refreshUser();
+      // The first analysis ends the guided first steps: the app bar comes back, and their clothes are next.
+      if (user?.onboarded === false || onboardingPath() === "style") {
+        setOnboardingPath(null);
+        setClothesNext(true);
+        void refreshUser();
+      }
       await load();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
@@ -306,6 +313,27 @@ export default function StudioModulePage() {
 
   return (
     <main className="flex-1 pb-20">
+      {/* After their first analysis on the guided way in: on to their clothes, the way Explore My Wardrobe does it. */}
+      {clothesNext && (
+        <div className="fixed inset-x-3 bottom-[calc(72px+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-[20px] bg-[#121821] p-3 pl-4 text-white shadow-[0_18px_44px_rgba(18,30,45,0.3)] md:bottom-6">
+          <p className="min-w-0 flex-1 text-[13.5px] leading-snug">
+            <span className="font-semibold">Done ✓</span> Next: your clothes
+          </p>
+          <button onClick={() => setClothesNext(false)} className="shrink-0 px-1 text-[12.5px] font-semibold text-white/70">
+            Later
+          </button>
+          <button
+            onClick={() => {
+              setClothesNext(false);
+              // Their Studio photo's clothes, found and reviewed like on Explore My Wardrobe; without one, Studio asks for it.
+              router.push(user?.photoVersion ? "/studio?closet=1&add=photo" : "/studio");
+            }}
+            className="shrink-0 rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-[#121821]"
+          >
+            Add my clothes
+          </button>
+        </div>
+      )}
       <PageShell className="pt-6 sm:pt-8">
         <BackToMyStyle className="mb-6" />
 
