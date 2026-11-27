@@ -23,14 +23,27 @@ export const JEWELRY_INFO: Record<Jewelry, { name: string; finish: string }> = {
 
 export type JewelryRating = "recommended" | "alternative" | "less";
 
+/** A recommendation in a few words, and why it suits them. */
+export type StyleNote = { name: string; why: string };
+/** An outfit formula: the kinds of pieces that make it, and why it works for them. */
+export type OutfitFormula = { name: string; pieces: string[]; why: string };
+
 export type StyleExtra = {
   directions: { name: string; primary: boolean; why: string; keywords: string[] }[];
-  topColors: { recommended: NotedSwatch[]; neutral: NotedSwatch[]; lessHarmonious: NotedSwatch[] };
-  /** How the top colors interact with their visible coloring. */
-  colorNotes: string;
-  jewelry: { material: Jewelry; rating: JewelryRating; why: string }[];
-  jewelryDirection: string;
-  overall: { colorFamilies: string; aesthetic: string; wardrobe: string };
+  /** Older reports only: colors and jewelry now come from the Seasonal Color Analysis. */
+  topColors?: { recommended: NotedSwatch[]; neutral: NotedSwatch[]; lessHarmonious: NotedSwatch[] };
+  colorNotes?: string;
+  jewelry?: { material: Jewelry; rating: JewelryRating; why: string }[];
+  jewelryDirection?: string;
+  overall: { colorFamilies?: string; aesthetic: string; wardrobe: string };
+  /** What suits them to wear (newer reports). */
+  silhouettes?: StyleNote[];
+  proportions?: StyleNote[];
+  fabrics?: StyleNote[];
+  patterns?: StyleNote[];
+  accessories?: StyleNote[];
+  formulas?: OutfitFormula[];
+  exploreNext?: StyleNote[];
   /** A look from their own closet (swap or take out any piece), when they have clothes. */
   look: StyledLook | null;
 };

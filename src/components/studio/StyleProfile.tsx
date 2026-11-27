@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { JEWELRY_INFO } from "@/lib/studioStyle";
 import type { PortraitInfo, StudioModuleId, Swatch } from "@/lib/studioModules";
 import type { StyleProfile } from "@/lib/styleProfile";
 
@@ -53,7 +52,6 @@ export function StyleProfileBoard({ profile, portrait }: { profile: StyleProfile
     return Boolean(s && portrait && s.portraitVersion && s.portraitVersion !== portrait.version);
   };
   const { color, makeup, hair, style, jewelry } = profile;
-  const name = (j: keyof typeof JEWELRY_INFO) => JEWELRY_INFO[j].name;
 
   return (
     <section aria-label="Your Style Profile" className="mt-12 rounded-[28px] bg-[#f4f1ec] p-5 shadow-[0_24px_60px_rgba(18,30,45,0.12)] sm:p-7">
@@ -125,10 +123,10 @@ export function StyleProfileBoard({ profile, portrait }: { profile: StyleProfile
             <>
               <div className="flex gap-1.5">
                 {[...jewelry.best, ...jewelry.also].slice(0, 4).map((j) => (
-                  <span key={j} title={name(j)} className="h-7 w-7 rounded-full shadow-[0_2px_6px_rgba(0,0,0,0.15)]" style={{ background: JEWELRY_INFO[j].finish }} />
+                  <span key={j.name} title={j.name} className="h-7 w-7 rounded-full shadow-[0_2px_6px_rgba(0,0,0,0.15)]" style={{ background: j.finish }} />
                 ))}
               </div>
-              <p className="text-[12.5px] font-medium text-[#121821]">{jewelry.best.map(name).join(", ") || jewelry.also.map(name).join(", ")}</p>
+              <p className="text-[12.5px] font-medium text-[#121821]">{(jewelry.best.length ? jewelry.best : jewelry.also).map((j) => j.name).join(", ")}</p>
             </>
           )}
         </Tile>

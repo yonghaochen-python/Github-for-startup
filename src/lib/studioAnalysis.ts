@@ -4,7 +4,7 @@ import { COLOR_FAMILIES, COLOR_RATINGS, SEASONS, isHex, type Adornment, type Col
 import type { StudioReportData } from "@/lib/studioModules";
 import type { MakeupExtra } from "@/lib/studioMakeup";
 import { HAIR_DIMENSIONS, HAIR_FAMILIES, type HairDimension, type HairExtra, type HairRating } from "@/lib/studioHair";
-import { JEWELRY, type Jewelry, type JewelryRating, type StyleExtra } from "@/lib/studioStyle";
+import type { StyleExtra } from "@/lib/studioStyle";
 import { LOOK_PROPERTIES, LOOK_RULES, cleanLook, inventoryOf, practiceLook, type StyledLook, type StyledPiece } from "@/lib/closetLook";
 import type { ClothingItem } from "@/generated/prisma/client";
 import { describeMeasure, type ColorMeasure } from "@/lib/colorMeasureTypes";
@@ -438,6 +438,16 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
 
 /* ---------- Personal Style Guide ---------- */
 
+const styleNoteSchema = {
+  type: "object",
+  properties: {
+    name: { type: "string", description: "A few words" },
+    why: { type: "string", description: "One short sentence: why it suits them (their proportions as seen, their direction, their closet), never body judgments" },
+  },
+  required: ["name", "why"],
+  additionalProperties: false,
+};
+
 const STYLE_SCHEMA = {
   type: "object",
   properties: {
@@ -448,43 +458,44 @@ const STYLE_SCHEMA = {
     keywords: { type: "array", items: { type: "string" }, description: "4 to 6 aesthetic keywords (not personality)" },
     directions: {
       type: "array",
-      description: "2 to 4 style directions (e.g. Minimalist, Classic, Elegant, Casual chic, Modern, Romantic, Streetwear, Contemporary), best first",
+      description:
+        "2 to 4 style directions, best first (e.g. Minimalist, Classic, Casual chic, Streetwear, Old money, Preppy, Romantic, Edgy, Sporty, Contemporary, Elegant, Vintage, Scandinavian, Quiet luxury, or your own name)",
       items: {
         type: "object",
         properties: {
           name: { type: "string" },
-          why: { type: "string", description: "One or two sentences, based on their coloring, the photo's styling and their closet, never on assumed personality" },
+          why: { type: "string", description: "What this direction means for THEM in practice (the pieces and how they wear them), and why: from the photo's styling and their closet, never assumed personality" },
           keywords: { type: "array", items: { type: "string" }, description: "3 keywords" },
         },
         required: ["name", "why", "keywords"],
         additionalProperties: false,
       },
     },
-    topRecommended: { type: "array", items: swatchSchema, description: "3 top colors that harmonize best with their visible coloring" },
-    topNeutral: { type: "array", items: swatchSchema, description: "2 neutral top colors" },
-    topLessHarmonious: { type: "array", items: swatchSchema, description: "2 top colors that may create less harmony" },
-    colorNotes: { type: "string", description: "Two sentences on how these colors interact with their skin, hair and eyes" },
-    jewelry: {
+    silhouettes: { type: "array", items: styleNoteSchema, description: "3 to 5 silhouettes and cuts to wear (e.g. cropped top with high-rise wide-leg, A-line midi)" },
+    proportions: { type: "array", items: styleNoteSchema, description: "2 or 3 proportion tips (balance of volume, lengths, where pieces end)" },
+    fabrics: { type: "array", items: styleNoteSchema, description: "3 to 5 fabrics and textures to look for" },
+    patterns: { type: "array", items: styleNoteSchema, description: "2 to 4 patterns and details that fit their direction" },
+    accessories: { type: "array", items: styleNoteSchema, description: "3 to 5 accessories (bags, shoes, belts, scarves, jewelry style and scale; not jewelry colors)" },
+    formulas: {
       type: "array",
-      description: "Every one of: pearl, jade, ruby, sapphire, diamond, gold, silver, rose_gold, each rated",
+      description: "3 outfit formulas they can repeat",
       items: {
         type: "object",
         properties: {
-          material: { type: "string", enum: ["pearl", "jade", "ruby", "sapphire", "diamond", "gold", "silver", "rose_gold"] },
-          rating: { type: "string", enum: ["recommended", "alternative", "less"] },
-          why: { type: "string", description: "One short sentence on the material's color and finish with their coloring and direction" },
+          name: { type: "string", description: "A short name, e.g. 'Weekend easy'" },
+          pieces: { type: "array", items: { type: "string" }, description: "3 to 5 kinds of pieces, e.g. 'fitted knit top', 'straight dark jeans', 'loafers'" },
+          why: { type: "string", description: "One short sentence" },
         },
-        required: ["material", "rating", "why"],
+        required: ["name", "pieces", "why"],
         additionalProperties: false,
       },
     },
-    jewelryDirection: { type: "string", description: "One or two sentences: metals, stones and scale" },
-    colorFamilies: { type: "string", description: "One sentence: the clothing color families to build on" },
+    exploreNext: { type: "array", items: styleNoteSchema, description: "2 or 3 things to try next to grow their style (a new piece, a new pairing, a nearby aesthetic)" },
     aesthetic: { type: "string", description: "One sentence: the overall aesthetic" },
-    wardrobe: { type: "string", description: "Two sentences: the wardrobe styling direction (key pieces, silhouettes, textures)" },
+    wardrobe: { type: "string", description: "Two sentences: the wardrobe direction (key pieces to build on)" },
     look: { type: "object", properties: LOOK_PROPERTIES, required: ["pieces", "rationale"], additionalProperties: false },
     confidence: { type: "string", enum: ["high", "medium", "low"] },
-    limits: { type: "string", description: "What may have affected the reading (lighting, filters, makeup), or empty" },
+    limits: { type: "string", description: "What may have affected the reading (lighting, filters, a small closet), or empty" },
   },
   required: [
     "photoUsable",
@@ -493,13 +504,13 @@ const STYLE_SCHEMA = {
     "summary",
     "keywords",
     "directions",
-    "topRecommended",
-    "topNeutral",
-    "topLessHarmonious",
-    "colorNotes",
-    "jewelry",
-    "jewelryDirection",
-    "colorFamilies",
+    "silhouettes",
+    "proportions",
+    "fabrics",
+    "patterns",
+    "accessories",
+    "formulas",
+    "exploreNext",
     "aesthetic",
     "wardrobe",
     "look",
@@ -509,6 +520,7 @@ const STYLE_SCHEMA = {
   additionalProperties: false,
 };
 
+type StyleNoteAnswer = { name: string; why: string };
 type StyleAnswer = {
   photoUsable: boolean;
   photoIssue: string;
@@ -516,13 +528,13 @@ type StyleAnswer = {
   summary: string;
   keywords: string[];
   directions: { name: string; why: string; keywords: string[] }[];
-  topRecommended: NotedSwatch[];
-  topNeutral: NotedSwatch[];
-  topLessHarmonious: NotedSwatch[];
-  colorNotes: string;
-  jewelry: { material: Jewelry; rating: JewelryRating; why: string }[];
-  jewelryDirection: string;
-  colorFamilies: string;
+  silhouettes: StyleNoteAnswer[];
+  proportions: StyleNoteAnswer[];
+  fabrics: StyleNoteAnswer[];
+  patterns: StyleNoteAnswer[];
+  accessories: StyleNoteAnswer[];
+  formulas: { name: string; pieces: string[]; why: string }[];
+  exploreNext: StyleNoteAnswer[];
   aesthetic: string;
   wardrobe: string;
   look: { pieces: StyledPiece[]; rationale: string };
@@ -530,74 +542,58 @@ type StyleAnswer = {
   limits: string;
 };
 
+const notes = (list: StyleNoteAnswer[] | undefined, max: number) =>
+  (list ?? []).filter((n) => n.name?.trim()).slice(0, max).map((n) => ({ name: n.name.slice(0, 60), why: (n.why ?? "").slice(0, 220) }));
+
 function styleReport(a: StyleAnswer, look: StyledLook | null): StudioReportData {
   const extra: StyleExtra = {
-    directions: a.directions.slice(0, 4).map((d, i) => ({ name: d.name.slice(0, 30), primary: i === 0, why: d.why.slice(0, 300), keywords: d.keywords.slice(0, 3) })),
-    topColors: { recommended: clean(a.topRecommended, 3), neutral: clean(a.topNeutral, 2), lessHarmonious: clean(a.topLessHarmonious, 2) },
-    colorNotes: a.colorNotes.slice(0, 400),
-    // Every material once, in a fixed order.
-    jewelry: JEWELRY.flatMap((material) => {
-      const found = a.jewelry.find((j) => j.material === material);
-      return found ? [{ material, rating: found.rating, why: found.why.slice(0, 200) }] : [];
-    }),
-    jewelryDirection: a.jewelryDirection.slice(0, 300),
-    overall: { colorFamilies: a.colorFamilies.slice(0, 300), aesthetic: a.aesthetic.slice(0, 300), wardrobe: a.wardrobe.slice(0, 500) },
+    directions: a.directions.slice(0, 4).map((d, i) => ({ name: d.name.slice(0, 30), primary: i === 0, why: d.why.slice(0, 400), keywords: d.keywords.slice(0, 3) })),
+    overall: { aesthetic: a.aesthetic.slice(0, 300), wardrobe: a.wardrobe.slice(0, 500) },
+    silhouettes: notes(a.silhouettes, 5),
+    proportions: notes(a.proportions, 3),
+    fabrics: notes(a.fabrics, 5),
+    patterns: notes(a.patterns, 4),
+    accessories: notes(a.accessories, 5),
+    formulas: (a.formulas ?? []).slice(0, 4).map((f) => ({ name: f.name.slice(0, 40), pieces: f.pieces.slice(0, 5).map((p) => p.slice(0, 40)), why: f.why.slice(0, 220) })),
+    exploreNext: notes(a.exploreNext, 3),
     look,
   };
   return {
     headline: a.headline.slice(0, 80),
     summary: a.summary.slice(0, 600),
     keywords: a.keywords.slice(0, 6).map((k) => k.slice(0, 30)),
-    palette: [...extra.topColors.recommended, ...extra.topColors.neutral],
-    sections: [
-      { title: "Color families", body: extra.overall.colorFamilies },
-      { title: "Wardrobe direction", body: extra.overall.wardrobe },
-    ],
+    palette: [],
+    sections: [{ title: "Wardrobe direction", body: extra.overall.wardrobe }],
     confidence: a.confidence,
     limits: a.limits.slice(0, 300),
     extra,
   };
 }
 
+const practiceNote = (name: string): StyleNoteAnswer => ({ name, why: "Practice text: why this suits you." });
 const PRACTICE_STYLE: StyleAnswer = {
   photoUsable: true,
   photoIssue: "",
   headline: "Modern classic, softly refined",
-  summary: "Practice report: no photo was read. With the real guide, this explains the style direction that suits your coloring and your closet.",
-  keywords: ["Minimal", "Refined", "Warm neutrals", "Clean lines"],
+  summary: "Practice report: no photo was read. With the real guide, this explains the style direction that suits you and your closet.",
+  keywords: ["Minimal", "Refined", "Clean lines", "Soft"],
   directions: [
-    { name: "Modern classic", why: "Practice text: why this direction suits you.", keywords: ["Tailored", "Timeless", "Clean"] },
+    { name: "Modern classic", why: "Practice text: what this direction means in your clothes.", keywords: ["Tailored", "Timeless", "Clean"] },
     { name: "Casual chic", why: "Practice text: a relaxed second direction.", keywords: ["Easy", "Polished", "Soft"] },
-    { name: "Minimalist", why: "Practice text: a pared-back option.", keywords: ["Simple", "Neutral", "Quiet"] },
   ],
-  topRecommended: [
-    { name: "Camel", hex: "#C19A6B", note: "Practice" },
-    { name: "Deep teal", hex: "#0F7C7C", note: "Practice" },
-    { name: "Terracotta", hex: "#C8603F", note: "Practice" },
+  silhouettes: [practiceNote("Cropped knit + high-rise wide-leg"), practiceNote("Straight midi skirt"), practiceNote("Boxy blazer, sleeves pushed")],
+  proportions: [practiceNote("Volume on one half only"), practiceNote("Tops ending at the waist")],
+  fabrics: [practiceNote("Fine-gauge knits"), practiceNote("Crisp cotton poplin"), practiceNote("Washed denim")],
+  patterns: [practiceNote("Fine stripes"), practiceNote("Small, tonal checks")],
+  accessories: [practiceNote("Structured shoulder bag"), practiceNote("Loafers"), practiceNote("Small hoops, dainty chains")],
+  formulas: [
+    { name: "Weekend easy", pieces: ["fitted knit top", "straight dark jeans", "loafers"], why: "Practice text." },
+    { name: "Office soft", pieces: ["poplin shirt", "midi skirt", "flats", "structured bag"], why: "Practice text." },
+    { name: "Evening", pieces: ["silky top", "wide-leg trousers", "heeled mules"], why: "Practice text." },
   ],
-  topNeutral: [
-    { name: "Cream", hex: "#F3EBD3", note: "Practice" },
-    { name: "Taupe", hex: "#8B7D6B", note: "Practice" },
-  ],
-  topLessHarmonious: [
-    { name: "Icy blue", hex: "#D6E6F2", note: "Practice" },
-    { name: "Fuchsia", hex: "#D1349B", note: "Practice" },
-  ],
-  colorNotes: "Practice text: how these colors interact with your skin, hair and eyes.",
-  jewelry: [
-    { material: "pearl", rating: "recommended", why: "Practice text." },
-    { material: "gold", rating: "recommended", why: "Practice text." },
-    { material: "jade", rating: "alternative", why: "Practice text." },
-    { material: "rose_gold", rating: "alternative", why: "Practice text." },
-    { material: "ruby", rating: "alternative", why: "Practice text." },
-    { material: "sapphire", rating: "less", why: "Practice text." },
-    { material: "diamond", rating: "alternative", why: "Practice text." },
-    { material: "silver", rating: "less", why: "Practice text." },
-  ],
-  jewelryDirection: "Practice text: metals, stones and scale.",
-  colorFamilies: "Practice text: the color families to build on.",
+  exploreNext: [practiceNote("A cropped trench"), practiceNote("Tonal outfits in one color")],
   aesthetic: "Practice text: the overall aesthetic.",
-  wardrobe: "Practice text: key pieces, silhouettes and textures.",
+  wardrobe: "Practice text: key pieces to build on.",
   look: { pieces: [], rationale: "" },
   confidence: "medium",
   limits: "Practice data: no photo was read.",
@@ -630,9 +626,12 @@ export async function analyzeStyle(portrait: { bytes: Uint8Array; mediaType: str
               "Never assume personality traits from appearance. Base style directions on their visible coloring, how they",
               "are styled in the photo, and the clothes they already own (their closet shows their preferences).",
               "",
-              "Write a personal style guide: style directions, top colors compared (recommended, neutral, less harmonious,",
-              "with accurate HEX codes), every jewelry material rated (recommended, alternative or less preferred) with why,",
-              "and an overall summary.",
+              "Write a personal style guide that's specific to them, not a generic article: their main direction and 1-3",
+              "complementary ones, each explained as what it means in their actual clothes; then silhouettes, proportions,",
+              "fabrics and textures, patterns and details, accessories, 3 outfit formulas they can repeat, and what to",
+              "explore next. Each with a short reason tied to them (their photo's styling, their closet). Colors and jewelry",
+              "colors belong to their color analysis: don't repeat them here (when one is given, keep your advice consistent",
+              "with it). Never judge their body; talk about fit and balance.",
               "",
               closet.length >= 2 ? LOOK_RULES : "Their closet has fewer than two pieces: return an empty pieces list and an empty rationale.",
               "",

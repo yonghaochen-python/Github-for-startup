@@ -35,12 +35,21 @@ export function topPicks(module: StudioModuleId, data: StudioReportData): Pick[]
     }
     case "style": {
       const x = data.extra as StyleExtra;
-      const named = (rating: string) => join(x.jewelry.filter((j) => j.rating === rating).map((j) => JEWELRY_INFO[j.material].name));
+      // Newer reports: what to wear, not colors (those are in the color analysis).
+      if (x.silhouettes?.length) {
+        return [
+          { label: "Your style", value: join(x.directions.slice(0, 2).map((d) => d.name)) },
+          { label: "Silhouettes", value: join(x.silhouettes.slice(0, 2).map((n) => n.name)) },
+          { label: "Fabrics", value: join((x.fabrics ?? []).slice(0, 3).map((n) => n.name)) },
+          { label: "Try next", value: join((x.exploreNext ?? []).slice(0, 2).map((n) => n.name)) },
+        ];
+      }
+      const named = (rating: string) => join((x.jewelry ?? []).filter((j) => j.rating === rating).map((j) => JEWELRY_INFO[j.material].name));
       return [
         { label: "Your style", value: join(x.directions.slice(0, 2).map((d) => d.name)) },
-        { label: "Best top colors", swatches: swatches(x.topColors.recommended, 4) },
+        { label: "Best top colors", swatches: swatches(x.topColors?.recommended, 4) },
         { label: "Jewelry to choose", value: named("recommended") },
-        { label: "Go easy on", value: named("less") || undefined, swatches: swatches(x.topColors.lessHarmonious, 3), skip: true },
+        { label: "Go easy on", value: named("less") || undefined, swatches: swatches(x.topColors?.lessHarmonious, 3), skip: true },
       ];
     }
     case "makeup": {

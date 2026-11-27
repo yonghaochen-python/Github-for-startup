@@ -2,7 +2,12 @@ import type { ColorExtra, NotedSwatch } from "@/lib/studioColor";
 import type { HairExtra } from "@/lib/studioHair";
 import type { MakeupExtra } from "@/lib/studioMakeup";
 import type { StudioModuleId, StudioReportData, Swatch } from "@/lib/studioModules";
-import type { Jewelry, StyleExtra } from "@/lib/studioStyle";
+import { JEWELRY_INFO, type Jewelry, type StyleExtra } from "@/lib/studioStyle";
+
+/** A metal or gem as the profile shows it: its name and a small polished-stone look. */
+export type JewelryPick = { name: string; finish: string };
+/** A polished stone in a color (light catching the top left, a little shadow at the edge). */
+export const stoneFinish = (hex: string) => `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.9), ${hex} 42%, ${hex} 68%, rgba(0,0,0,0.35))`;
 
 /**
  * The Unified Style Profile: one summary of the person's newest AI Stylist reports (colors, makeup, hair, style,
@@ -18,8 +23,20 @@ export type StyleProfile = {
   color?: { season: string; secondary: string | null; undertone: string; best: Swatch[]; neutrals: Swatch[]; avoid: Swatch[] };
   makeup?: { style: string; direction: string; lips: Swatch[]; blush: Swatch[]; eyes: Swatch[] };
   hair?: { style: string; color: string; colors: Swatch[] };
-  style?: { direction: string; keywords: string[]; aesthetic: string; wardrobe: string; colors: Swatch[]; avoid: Swatch[] };
-  jewelry?: { best: Jewelry[]; also: Jewelry[]; direction: string };
+  style?: {
+    direction: string;
+    keywords: string[];
+    aesthetic: string;
+    wardrobe: string;
+    colors: Swatch[];
+    avoid: Swatch[];
+    /** Newer Style reports: what suits them to wear, in a few words each. */
+    silhouettes?: string[];
+    fabrics?: string[];
+    patterns?: string[];
+  };
+  /** Metals and gems: from the Seasonal Color Analysis (any kind), or an older Style report's fixed list. */
+  jewelry?: { best: JewelryPick[]; also: JewelryPick[]; direction: string };
 };
 
 const sw = (list: NotedSwatch[] | undefined, n: number): Swatch[] => (list ?? []).slice(0, n).map(({ name, hex }) => ({ name, hex }));
@@ -51,6 +68,15 @@ export function buildStyleProfile(rows: Row[]): StyleProfile {
         neutrals: sw(x.groups.neutrals, 5),
         avoid: sw(x.groups.lessHarmonious, 4),
       };
+      // Metals and gems of any kind, from the color analysis (newer reports).
+      if (x.adornments?.length) {
+        const pick = (j: { name: string; hex: string }): JewelryPick => ({ name: j.name, finish: stoneFinish(j.hex) });
+        profile.jewelry = {
+          best: x.adornments.filter((j) => j.rating === "best").map(pick),
+          also: x.adornments.filter((j) => j.rating === "good").map(pick),
+          direction: "",
+        };
+      }
     } else if (kind === "makeup") {
       const x = data.extra as MakeupExtra;
       profile.makeup = {
@@ -71,14 +97,19 @@ export function buildStyleProfile(rows: Row[]): StyleProfile {
         keywords: (main?.keywords?.length ? main.keywords : data.keywords).slice(0, 5),
         aesthetic: x.overall.aesthetic,
         wardrobe: x.overall.wardrobe,
-        colors: sw(x.topColors.recommended, 6),
-        avoid: sw(x.topColors.lessHarmonious, 4),
+        colors: sw(x.topColors?.recommended, 6),
+        avoid: sw(x.topColors?.lessHarmonious, 4),
+        ...(x.silhouettes?.length ? { silhouettes: x.silhouettes.map((n) => n.name).slice(0, 5) } : {}),
+        ...(x.fabrics?.length ? { fabrics: x.fabrics.map((n) => n.name).slice(0, 5) } : {}),
+        ...(x.patterns?.length ? { patterns: x.patterns.map((n) => n.name).slice(0, 4) } : {}),
       };
-      if (x.jewelry.length) {
+      // An older Style report's jewelry, unless the color analysis already gave metals and gems.
+      if (x.jewelry?.length && !profile.jewelry) {
+        const pick = (j: { material: Jewelry }): JewelryPick => ({ name: JEWELRY_INFO[j.material].name, finish: JEWELRY_INFO[j.material].finish });
         profile.jewelry = {
-          best: x.jewelry.filter((j) => j.rating === "recommended").map((j) => j.material),
-          also: x.jewelry.filter((j) => j.rating === "alternative").map((j) => j.material),
-          direction: x.jewelryDirection,
+          best: x.jewelry.filter((j) => j.rating === "recommended").map(pick),
+          also: x.jewelry.filter((j) => j.rating === "alternative").map(pick),
+          direction: x.jewelryDirection ?? "",
         };
       }
     }

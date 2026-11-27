@@ -8,7 +8,7 @@ import { Checklist, Cover, Panel, Stars, Thumb, VerdictRow, Why, shortDay, useRe
 import type { StyledPiece } from "@/lib/closetLook";
 import type { StudioModule, StudioReportData } from "@/lib/studioModules";
 import { topPicks } from "@/lib/studioPicks";
-import { JEWELRY_INFO, type JewelryRating, type StyleExtra } from "@/lib/studioStyle";
+import { JEWELRY_INFO, type JewelryRating, type StyleExtra, type StyleNote } from "@/lib/studioStyle";
 
 type ClosetItem = { id: string; imageUrl: string; category: string; description: string };
 const STARS: Record<JewelryRating, number> = { recommended: 5, alternative: 3, less: 1 };
@@ -73,6 +73,20 @@ function ClosetLook({ look, onChange }: { look: NonNullable<StyleExtra["look"]>;
 }
 
 /** The Personal Style Guide as a board: verdict, top colors ✓ / ○ / ✗ on your photo, jewelry stars, closet look. */
+/** Recommendations in a few words each, with why underneath. */
+function NoteList({ items }: { items: StyleNote[] }) {
+  return (
+    <ul className="flex flex-col gap-3">
+      {items.map((n) => (
+        <li key={n.name}>
+          <p className="text-[14px] font-semibold text-[#121821]">{n.name}</p>
+          {n.why && <p className="mt-0.5 text-[12.5px] leading-snug text-[#5d6874]">{n.why}</p>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function StyleReport({
   module,
   data,
@@ -87,13 +101,15 @@ export function StyleReport({
   onLookChange: (pieces: StyledPiece[]) => void;
 }) {
   const x = data.extra as StyleExtra;
+  // Older reports had their own colors and jewelry; newer ones leave those to the color analysis.
   const rows = [
-    ["yes", x.topColors.recommended],
-    ["ok", x.topColors.neutral],
-    ["no", x.topColors.lessHarmonious],
+    ["yes", x.topColors?.recommended ?? []],
+    ["ok", x.topColors?.neutral ?? []],
+    ["no", x.topColors?.lessHarmonious ?? []],
   ] as const;
   const { pictures, of } = useRecolored(portrait, rows.flatMap(([, list]) => list.map((s) => s.hex)), "top");
   const main = x.directions[0];
+  const first = x.topColors?.recommended[0];
 
   return (
     <div className="flex flex-col gap-4">
@@ -108,40 +124,91 @@ export function StyleReport({
         }}
         keywords={data.keywords}
         picks={topPicks("style", data).slice(1)}
-        after={x.topColors.recommended[0] ? { src: of(x.topColors.recommended[0].hex), label: `In ${x.topColors.recommended[0].name}` } : undefined}
+        after={first ? { src: of(first.hex), label: `In ${first.name}` } : undefined}
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <Panel module={module} title="Top colors on you" note={pictures === null ? "shown as colors (your top wasn't found)" : undefined}>
-          <div className="flex flex-col gap-4">
-            {rows.map(([verdict, list]) =>
-              list.length ? (
-                <VerdictRow key={verdict} verdict={verdict}>
-                  {list.map((s) => (
-                    <Thumb key={s.hex + s.name} image={of(s.hex)} color={s.hex} label={s.name} />
-                  ))}
-                </VerdictRow>
-              ) : null
-            )}
-          </div>
-          <Why text={x.colorNotes} />
-        </Panel>
+      {/* What each direction means for them, in their clothes. */}
+      <Panel module={module} title="What it means for you">
+        <NoteList items={x.directions.map((d) => ({ name: d.name, why: d.why }))} />
+      </Panel>
 
-        <Panel module={module} title="Jewelry">
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
-            {[...x.jewelry]
-              .sort((a, b) => STARS[b.rating] - STARS[a.rating])
-              .map((j) => (
-                <li key={j.material} className={`flex flex-col items-center rounded-[14px] bg-[#f6f7f8] px-2 py-3 text-center ${j.rating === "less" ? "opacity-60" : ""}`}>
-                  <span className="h-9 w-9 rounded-full shadow-[0_3px_8px_rgba(18,24,33,0.18)]" style={{ background: JEWELRY_INFO[j.material].finish }} />
-                  <span className="mt-2 text-[12.5px] font-semibold text-[#121821]">{JEWELRY_INFO[j.material].name}</span>
-                  <Stars n={STARS[j.rating]} />
-                </li>
-              ))}
+      {x.silhouettes?.length ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel module={module} title="Silhouettes">
+            <NoteList items={x.silhouettes} />
+            {x.proportions?.length ? (
+              <div className="mt-5">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[1.6px] text-[#5d6874]">Proportions</p>
+                <NoteList items={x.proportions} />
+              </div>
+            ) : null}
+          </Panel>
+          <Panel module={module} title="Fabrics & textures">
+            <NoteList items={x.fabrics ?? []} />
+            {x.patterns?.length ? (
+              <div className="mt-5">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[1.6px] text-[#5d6874]">Patterns & details</p>
+                <NoteList items={x.patterns} />
+              </div>
+            ) : null}
+          </Panel>
+        </div>
+      ) : null}
+
+      {x.formulas?.length ? (
+        <Panel module={module} title="Outfit formulas">
+          <ul className="grid gap-3 md:grid-cols-3">
+            {x.formulas.map((f) => (
+              <li key={f.name} className="rounded-[14px] bg-[#f6f7f8] p-4">
+                <p className="font-display text-[19px] leading-tight text-[#121821]">{f.name}</p>
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {f.pieces.map((piece) => (
+                    <li key={piece} className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#2b3540] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.08)]">
+                      {piece}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-[12px] leading-snug text-[#5d6874]">{f.why}</p>
+              </li>
+            ))}
           </ul>
-          <Why text={x.jewelryDirection} />
         </Panel>
-      </div>
+      ) : null}
+
+      {x.topColors && (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <Panel module={module} title="Top colors on you" note={pictures === null ? "shown as colors (your top wasn't found)" : undefined}>
+            <div className="flex flex-col gap-4">
+              {rows.map(([verdict, list]) =>
+                list.length ? (
+                  <VerdictRow key={verdict} verdict={verdict}>
+                    {list.map((s) => (
+                      <Thumb key={s.hex + s.name} image={of(s.hex)} color={s.hex} label={s.name} />
+                    ))}
+                  </VerdictRow>
+                ) : null
+              )}
+            </div>
+            <Why text={x.colorNotes ?? ""} />
+          </Panel>
+          {x.jewelry?.length ? (
+            <Panel module={module} title="Jewelry">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
+                {[...x.jewelry]
+                  .sort((a, b) => STARS[b.rating] - STARS[a.rating])
+                  .map((j) => (
+                    <li key={j.material} className={`flex flex-col items-center rounded-[14px] bg-[#f6f7f8] px-2 py-3 text-center ${j.rating === "less" ? "opacity-60" : ""}`}>
+                      <span className="h-9 w-9 rounded-full shadow-[0_3px_8px_rgba(18,24,33,0.18)]" style={{ background: JEWELRY_INFO[j.material].finish }} />
+                      <span className="mt-2 text-[12.5px] font-semibold text-[#121821]">{JEWELRY_INFO[j.material].name}</span>
+                      <Stars n={STARS[j.rating]} />
+                    </li>
+                  ))}
+              </ul>
+              <Why text={x.jewelryDirection ?? ""} />
+            </Panel>
+          ) : null}
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {x.look && x.look.pieces.length > 0 && (
@@ -149,9 +216,18 @@ export function StyleReport({
             <ClosetLook look={x.look} onChange={onLookChange} />
           </Panel>
         )}
+        {x.accessories?.length ? (
+          <Panel module={module} title="Accessories">
+            <NoteList items={x.accessories} />
+          </Panel>
+        ) : null}
+        {x.exploreNext?.length ? (
+          <Panel module={module} title="Explore next">
+            <NoteList items={x.exploreNext} />
+          </Panel>
+        ) : null}
         <Panel module={module} title="Your style plan">
-          <Checklist module={module} items={[x.overall.colorFamilies, x.overall.aesthetic, x.overall.wardrobe]} />
-          <Why text={x.directions.map((d) => `${d.name}: ${d.why}`).join(" ")} label="Why these styles?" />
+          <Checklist module={module} items={[x.overall.colorFamilies ?? "", x.overall.aesthetic, x.overall.wardrobe].filter(Boolean)} />
           <p className="mt-4 text-[11px] text-[#5d6874]">
             Confidence: {data.confidence}
             {data.limits ? ` · ${data.limits}` : ""}
