@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getBalances } from "@/lib/credits";
 import { addUsage, anthropic, CLASSIFY_MODEL, firstText, newMeter, type AiMeter } from "@/lib/anthropic";
 import { styleProfileFor } from "@/lib/studioReports";
+import { describeChoices, styleChoicesFor } from "@/lib/styleChoices";
+import { neighborMonths, readDays } from "@/lib/planOutfits";
 import { loadPortrait } from "@/lib/portrait";
 import { isSavedPhotoKey, loadOutfitTryOn, loadPersonalPhoto } from "@/lib/personalPhoto";
 
@@ -53,6 +55,10 @@ How you answer:
 - Short: 2–5 sentences, plain words, no headings, no lists longer than 4 short items. No emoji.
 - Use what you know about them: their color season and best colors, their style direction, their closet, and the outfit they have on now (when given). Say why ("your soft autumn coloring", "it balances the wide legs").
 - When their closet has pieces that fit your advice, put those pieces' ids in pieceIds (at most 4, best first) and mention them by name. Only use ids from their closet list. If nothing in their closet fits, say what to look for instead and leave pieceIds empty.
+- When they ask what goes with a piece ("my navy trousers"), find that piece in their closet first and build complete outfits around it from what they own; say which pieces and why they work together.
+- What they told you themselves (things they love, don't want, their own words) always wins: never suggest what they don't want, even if their analyses would. Their saved outfits show what they like wearing; suggest new combinations they haven't saved, not only repeats.
+- If they want to try something different from their profile, help them: their profile guides, it never limits.
+- You know their Planner for the coming week: you can tell them what's planned, suggest a better outfit for a day, or fill an empty day from their closet (pieceIds for the pieces).
 - If they ask what colors suit them and there is no color analysis yet and no photo was shared, say you can tell from their photo (they can tap "Use my photo") or that the AI Stylist's color analysis gives the full answer.
 - When a picture of them in the mirror is shared, look at it closely and talk about THIS look on THEM: what works, the fit and proportions (lengths, where pieces hit, volume top vs bottom), how the colors sit with their coloring, and one or two concrete changes (a different piece from their closet, tucking, rolling sleeves, a shoe, a layer). Be honest and kind. The picture is an AI try-on preview, so don't judge tiny details like exact fabric texture.
 
@@ -66,7 +72,8 @@ const line = (s: string | null | undefined, n = 120) => (s ?? "").replace(/\s+/g
 
 /** What the stylist knows about this person, as compact text (the same for a whole chat, so it's cached). */
 async function contextFor(userId: string): Promise<{ text: string; closetIds: Set<string> }> {
-  const [profile, closet] = await Promise.all([
+  const today = new Date().toISOString().slice(0, 10);
+  const [profile, closet, choices, saved, plans] = await Promise.all([
     styleProfileFor(userId).catch(() => null),
     prisma.clothingItem.findMany({
       where: { userId },
@@ -74,21 +81,67 @@ async function contextFor(userId: string): Promise<{ text: string; closetIds: Se
       take: MAX_CLOSET,
       select: { id: true, category: true, layeringRole: true, color: true, pattern: true, material: true, formality: true, season: true, description: true, brand: true },
     }),
+    styleChoicesFor(userId).catch(() => null),
+    // The outfits they saved, newest first: what they like wearing together.
+    prisma.outfit.findMany({
+      where: { userId, isFavorite: true },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { occasion: true, items: { select: { itemId: true } } },
+    }),
+    // Their Planner: this month and the ones next to it (for the coming week).
+    prisma.outfitPlan.findMany({ where: { userId, month: { in: [today.slice(0, 7), ...neighborMonths(today.slice(0, 7))] } }, select: { days: true } }),
   ]);
   const parts: string[] = [];
+  // What they told us themselves always comes first: it wins over everything below.
+  const told = choices ? describeChoices(choices) : "";
+  if (told) parts.push(told);
   if (profile?.color) {
     const c = profile.color;
     parts.push(
-      `Color analysis: ${c.season}${c.secondary ? ` (also ${c.secondary})` : ""}, ${c.undertone} undertone. Best colors: ${c.best.map((s) => s.name).join(", ")}. Neutrals: ${c.neutrals.map((s) => s.name).join(", ")}. Avoid: ${c.avoid.map((s) => s.name).join(", ")}.`
+      `Color analysis: ${c.season}${c.secondary ? ` (also ${c.secondary})` : ""}, ${c.undertone} undertone. Best colors: ${c.best.map((s) => s.name).join(", ")}. Neutrals: ${c.neutrals.map((s) => s.name).join(", ")}. Avoid: ${c.avoid.map((s) => s.name).join(", ")}.` +
+        (c.palette ? ` Full palette, best: ${c.palette.best.join(", ")}. Less flattering near the face: ${c.palette.less.join(", ")}.` : "")
     );
+  }
+  if (profile?.jewelry && (profile.jewelry.best.length || profile.jewelry.also.length)) {
+    parts.push(`Metals and gems: best ${profile.jewelry.best.map((j) => j.name).join(", ") || "-"}; also good ${profile.jewelry.also.map((j) => j.name).join(", ") || "-"}.`);
   }
   if (profile?.style) {
     const s = profile.style;
-    parts.push(`Style analysis: ${line(s.direction, 300)} Keywords: ${s.keywords.join(", ")}. Aesthetic: ${line(s.aesthetic, 200)}. Wardrobe: ${line(s.wardrobe, 300)}`);
+    parts.push(
+      `Style analysis: ${line(s.direction, 300)} Keywords: ${s.keywords.join(", ")}. Aesthetic: ${line(s.aesthetic, 200)}. Wardrobe: ${line(s.wardrobe, 300)}` +
+        (s.silhouettes?.length ? ` Silhouettes: ${s.silhouettes.join("; ")}.` : "") +
+        (s.fabrics?.length ? ` Fabrics: ${s.fabrics.join(", ")}.` : "") +
+        (s.patterns?.length ? ` Patterns: ${s.patterns.join(", ")}.` : "")
+    );
   }
   if (profile?.hair) parts.push(`Hair: ${line(profile.hair.style, 150)}; color ${line(profile.hair.color, 80)}.`);
   if (profile?.makeup) parts.push(`Makeup: ${line(profile.makeup.direction, 200)}`);
-  if (!parts.length) parts.push("No AI Stylist analyses yet.");
+  if (!profile?.color && !profile?.style && !profile?.hair && !profile?.makeup) parts.push("No AI Stylist analyses yet.");
+  // A quick picture of the closet: how many of each kind, and the colors they own most (counted, not guessed).
+  if (closet.length) {
+    const count = (key: (c: (typeof closet)[number]) => string) =>
+      Object.entries(closet.reduce<Record<string, number>>((m, c) => ((m[key(c)] = (m[key(c)] ?? 0) + 1), m), {}))
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8)
+        .map(([k, n]) => `${k} ${n}`)
+        .join(", ");
+    parts.push(`Closet at a glance: ${count((c) => c.category)}. Colors they own most: ${count((c) => line(c.color, 20).toLowerCase())}.`);
+  }
+  const closetIdSet = new Set(closet.map((c) => c.id));
+  const savedLines = saved
+    .map((o) => ({ occasion: o.occasion, ids: o.items.map((i) => i.itemId).filter((id) => closetIdSet.has(id)) }))
+    .filter((o) => o.ids.length >= 2)
+    .map((o, i) => `${i + 1}. ${o.occasion ? `(${line(o.occasion, 30)}) ` : ""}${o.ids.join(", ")}`);
+  if (savedLines.length) parts.push(`Outfits they saved (closet ids; what they like wearing together):\n${savedLines.join("\n")}`);
+  // The coming week in their Planner, so "what am I wearing Friday?" or "swap tomorrow's top" can be answered.
+  const days = Object.assign({}, ...plans.map((p) => readDays(p.days, closetIdSet))) as Record<string, { items: string[] }>;
+  const weekEnd = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const planned = Object.entries(days)
+    .filter(([date, d]) => date >= today && date <= weekEnd && d.items.length)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, d]) => `${date} (${new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}): ${d.items.join(", ")}`);
+  parts.push(planned.length ? `Their Planner for the coming week (today is ${today}; closet ids):\n${planned.join("\n")}` : `Their Planner has nothing planned for the coming week (today is ${today}).`);
   parts.push(
     closet.length
       ? `Their closet (${closet.length} pieces; id | kind | layer | color | pattern | material | formality | season | description):\n` +

@@ -20,7 +20,16 @@ export type ProfileSource = { module: StudioModuleId; reportId: string; createdA
 export type StyleProfile = {
   /** The reports it's made from, newest of each kind. */
   sources: ProfileSource[];
-  color?: { season: string; secondary: string | null; undertone: string; best: Swatch[]; neutrals: Swatch[]; avoid: Swatch[] };
+  color?: {
+    season: string;
+    secondary: string | null;
+    undertone: string;
+    best: Swatch[];
+    neutrals: Swatch[];
+    avoid: Swatch[];
+    /** Newer color reports: the full palette, family by family, as best and less-flattering names. */
+    palette?: { best: string[]; less: string[] };
+  };
   makeup?: { style: string; direction: string; lips: Swatch[]; blush: Swatch[]; eyes: Swatch[] };
   hair?: { style: string; color: string; colors: Swatch[] };
   style?: {
@@ -67,6 +76,14 @@ export function buildStyleProfile(rows: Row[]): StyleProfile {
         best: sw([...x.groups.clothing, ...x.groups.accents], 8),
         neutrals: sw(x.groups.neutrals, 5),
         avoid: sw(x.groups.lessHarmonious, 4),
+        ...(x.families?.length
+          ? {
+              palette: {
+                best: x.families.flatMap((f) => f.colors.filter((c) => c.rating === "best").map((c) => c.name)),
+                less: x.families.flatMap((f) => f.colors.filter((c) => c.rating === "less").map((c) => c.name)),
+              },
+            }
+          : {}),
       };
       // Metals and gems of any kind, from the color analysis (newer reports).
       if (x.adornments?.length) {

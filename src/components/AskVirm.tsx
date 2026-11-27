@@ -10,7 +10,7 @@ type Turn = { role: "user" | "assistant"; text: string; pieceIds?: string[] };
 type Piece = { id: string; imageUrl: string; description: string };
 
 const STARTERS = ["What colors suit me best?", "What top goes with black pants?", "Is my outfit good for a dinner date?"];
-export const MIRROR_STARTERS = ["How does this look on me?", "What would make this outfit better?", "What shoes go with this?"];
+export const MIRROR_STARTERS = ["How does this look on me?", "What would make this outfit better?", "What should I wear tomorrow?", "What else goes with these pants?"];
 
 /**
  * Ask Virm: the ✦ in the top bar opens a stylist to chat with, on any page. In Studio it also looks at the mirror (the
@@ -144,7 +144,7 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
           <div className="space-y-2">
             <p className={`text-[13.5px] ${t.intro}`}>
               {seesMirror
-                ? "I can see you in the mirror. Ask me how this looks, what to change, or what goes with it."
+                ? "I can see you in the mirror, and I know your closet, your colors, your style and your Planner. Ask me anything."
                 : "Ask me anything about your style: colors, cuts, what goes with what. I know your closet and your AI Stylist results."}
             </p>
             <div className="flex flex-wrap gap-1.5 pt-1">
