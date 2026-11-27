@@ -26,7 +26,7 @@ import { freePicks } from "@/lib/freePicks";
 import { leanFrom, leanWeight, type Lean } from "@/lib/styleLean";
 import type { StyleChoices } from "@/lib/styleChoices";
 import { ColorFilter, matchesColor, type ColorChoice } from "@/components/ClosetPicker";
-import { profileColors, type StyleProfile } from "@/lib/styleProfile";
+import type { StyleProfile } from "@/lib/styleProfile";
 import type { Swatch } from "@/lib/studioModules";
 import { TRY_ON_CAVEAT, requestShopTryOn, requestTryOn, type TryOnResult } from "@/lib/tryOnClient";
 import { LiveTryOn, type ShopPick } from "@/components/LiveTryOn";
@@ -145,14 +145,16 @@ export default function StudioPage() {
   const [lean, setLean] = useState<Lean | null>(null);
   useEffect(() => {
     Promise.all([
-      fetch("/api/studio").then(async (res) => (res.ok ? ((await res.json()) as { profile?: StyleProfile }).profile : undefined)),
+      fetch("/api/studio").then(async (res) => (res.ok ? ((await res.json()) as { profile?: StyleProfile; colors?: Palette }) : undefined)),
       fetch("/api/me/style-choices")
         .then(async (res) => (res.ok ? ((await res.json()) as StyleChoices) : null))
         .catch(() => null),
     ])
-      .then(([profile, choices]) => {
-        setLean(leanFrom(profile, choices));
-        setPalette(profile ? profileColors(profile) : null);
+      .then(([studio, choices]) => {
+        setLean(leanFrom(studio?.profile, choices));
+        // Their colors with their own ♥ / ✕ applied (worked out on the server; theirs always win).
+        const colors = studio?.colors;
+        setPalette(colors && (colors.wear.length || colors.avoid.length) ? colors : null);
       })
       .catch(() => setPalette(null));
   }, []);

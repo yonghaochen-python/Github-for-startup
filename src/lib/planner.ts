@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { styleProfileFor } from "@/lib/studioReports";
-import { profileColors } from "@/lib/styleProfile";
+import { personalColors } from "@/lib/personalPalette";
+import { styleChoicesFor } from "@/lib/styleChoices";
 import { neighborMonths, readDays, type PlanDays, type PlanPiece, type PlanTaste } from "@/lib/planOutfits";
 
 /** Server side of the Planner: the person's closet, taste and stored months. No AI is called anywhere here. */
@@ -30,9 +31,11 @@ export async function closetFor(userId: string): Promise<PlanPiece[]> {
 }
 
 export async function tasteFor(userId: string): Promise<PlanTaste> {
-  const profile = await styleProfileFor(userId).catch(() => null);
-  if (!profile) return { palette: null, style: null };
-  const palette = profileColors(profile);
+  const [profile, choices] = await Promise.all([styleProfileFor(userId).catch(() => null), styleChoicesFor(userId).catch(() => null)]);
+  // Their colors with their own ♥ / ✕ applied (theirs always win).
+  const { wear, avoid } = personalColors(profile, choices);
+  const palette = { wear, avoid };
+  if (!profile) return { palette: wear.length ? palette : null, style: null };
   const style = profile.style ? `${profile.style.direction} ${profile.style.keywords.join(" ")} ${profile.style.aesthetic}` : null;
   return { palette: palette.wear.length ? palette : null, style };
 }

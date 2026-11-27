@@ -1,3 +1,4 @@
+import { personalColors } from "@/lib/personalPalette";
 import type Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/prisma";
 import { getBalances } from "@/lib/credits";
@@ -98,9 +99,11 @@ async function contextFor(userId: string): Promise<{ text: string; closetIds: Se
   if (told) parts.push(told);
   if (profile?.color) {
     const c = profile.color;
+    // Their colors with their own ♥ / ✕ already applied (theirs always win over the AI's ratings).
+    const mine = personalColors(profile, choices);
     parts.push(
-      `Color analysis: ${c.season}${c.secondary ? ` (also ${c.secondary})` : ""}, ${c.undertone} undertone. Best colors: ${c.best.map((s) => s.name).join(", ")}. Neutrals: ${c.neutrals.map((s) => s.name).join(", ")}. Avoid: ${c.avoid.map((s) => s.name).join(", ")}.` +
-        (c.palette ? ` Full palette, best: ${c.palette.best.join(", ")}. Less flattering near the face: ${c.palette.less.join(", ")}.` : "")
+      `Color analysis: ${c.season}${c.secondary ? ` (also ${c.secondary})` : ""}, ${c.undertone} undertone. Their colors (with their own choices applied): ${mine.wear.map((s) => s.name).join(", ")}. Go easy on near the face: ${mine.avoid.map((s) => s.name).join(", ") || "-"}.` +
+        (c.palette ? ` Full palette, best: ${mine.best.join(", ")}. Less flattering near the face: ${mine.less.join(", ")}.` : "")
     );
   }
   if (profile?.jewelry && (profile.jewelry.best.length || profile.jewelry.also.length)) {

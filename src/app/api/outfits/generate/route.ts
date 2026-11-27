@@ -10,7 +10,7 @@ import { serializeOutfit } from "@/lib/outfits";
 import { sanitizeLayeredOutfit } from "@/lib/layering";
 import { readSavedSearch, saveSearch, searchKey } from "@/lib/styleSearchCache";
 import { styleProfileFor } from "@/lib/studioReports";
-import { profileColors } from "@/lib/styleProfile";
+import { personalColors } from "@/lib/personalPalette";
 import { describeLean } from "@/lib/styleLean";
 import { describeChoices, styleChoicesFor } from "@/lib/styleChoices";
 
@@ -60,7 +60,8 @@ export async function POST(request: Request) {
     outfitRequest.style = `${profile.style.direction} (${profile.style.keywords.join(", ")})`.slice(0, 200);
   }
   if (profile && !outfitRequest.colorPreference) {
-    const { wear, avoid } = profileColors(profile);
+    // The AI's colors with their own ♥ / ✕ applied: a loved color is never in "go easy on", a ✕ never preferred.
+    const { wear, avoid } = personalColors(profile, choices);
     if (wear.length) {
       outfitRequest.colorPreference = [
         `Prefer pieces in colors that suit them: ${wear.slice(0, 8).map((c) => c.name).join(", ")}.`,

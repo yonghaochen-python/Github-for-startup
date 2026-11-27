@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { styleProfileFor } from "@/lib/studioReports";
 import { CATEGORIES } from "@/lib/clothingTaxonomy";
+import { personalColors } from "@/lib/personalPalette";
+import { styleChoicesFor } from "@/lib/styleChoices";
 
 /**
  * Wardrobe insights: free, made from the closet's own tags (no AI, no credits). What they own by kind, color family
@@ -159,13 +161,19 @@ const PIECE = { category: true, color: true, pattern: true, formality: true, sea
 
 /** Their insights and whether a refresh is worth offering. The first time, today's mix is kept as the starting point. */
 export async function wardrobeFor(userId: string): Promise<{ insights: WardrobeInsights; change: WardrobeChange; styleReport: boolean }> {
-  const [pieces, profile, user] = await Promise.all([
+  const [pieces, profile, user, choices] = await Promise.all([
     prisma.clothingItem.findMany({ where: { userId }, select: PIECE }),
     styleProfileFor(userId).catch(() => null),
     prisma.user.findUnique({ where: { id: userId }, select: { wardrobeSnapshot: true } }),
+    styleChoicesFor(userId).catch(() => null),
   ]);
-  const c = profile?.color;
-  const palette = c ? (c.palette ?? { best: [...c.best, ...c.neutrals].map((s) => s.name), less: c.avoid.map((s) => s.name) }) : null;
+  // Their colors with their own ♥ / ✕ applied (theirs always win): the full palette's names when there is one.
+  const mine = personalColors(profile, choices);
+  const palette = profile?.color || mine.loved.length || mine.skipped.length
+    ? profile?.color?.palette
+      ? { best: mine.best, less: mine.less }
+      : { best: mine.wear.map((s) => s.name), less: mine.avoid.map((s) => s.name) }
+    : null;
   const now = snapshotOf(pieces);
   const before = readSnapshot(user?.wardrobeSnapshot ?? null);
   // A closet with a few pieces is the starting point once it has some, so the first real growth can be noticed.

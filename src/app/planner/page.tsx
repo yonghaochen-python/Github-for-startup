@@ -13,7 +13,6 @@ import { DayEditor } from "@/components/planner/DayEditor";
 import { Dialog } from "@/components/Dialog";
 import { DayFlatLay as FlatLay } from "@/components/planner/DayFlatLay";
 import type { Palette } from "@/components/ClosetPicker";
-import { profileColors, type StyleProfile } from "@/lib/styleProfile";
 
 /**
  * Planner: a month of outfits from the person's own closet. Generate Plan fills today on (this month) or every day
@@ -94,8 +93,9 @@ export default function PlannerPage() {
   useEffect(() => {
     if (status !== "signedIn") return;
     fetchWithRetry("/api/studio")
-      .then(async (res) => (res.ok ? ((await res.json()) as { profile?: StyleProfile }).profile : undefined))
-      .then((profile) => setPalette(profile ? profileColors(profile) : null))
+      .then(async (res) => (res.ok ? ((await res.json()) as { colors?: Palette }).colors : undefined))
+      // Their colors with their own ♥ / ✕ applied (theirs always win).
+      .then((colors) => setPalette(colors && (colors.wear.length || colors.avoid.length) ? colors : null))
       .catch(() => setPalette(null));
   }, [status]);
 
