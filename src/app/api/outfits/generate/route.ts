@@ -11,6 +11,8 @@ import { sanitizeLayeredOutfit } from "@/lib/layering";
 import { readSavedSearch, saveSearch, searchKey } from "@/lib/styleSearchCache";
 import { styleProfileFor } from "@/lib/studioReports";
 import { profileColors } from "@/lib/styleProfile";
+import { describeLean } from "@/lib/styleLean";
+import { describeChoices, styleChoicesFor } from "@/lib/styleChoices";
 
 function str(value: unknown, maxLength = 200): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, maxLength) : undefined;
@@ -35,6 +37,8 @@ export async function POST(request: Request) {
   const theme = str(b.theme, MAX_THEME_LENGTH);
   // "New ideas": skip the saved result and ask the AI again.
   const fresh = b.fresh === true;
+  // "Explore a different style": this search leaves their profile out (nothing is changed or saved about it).
+  const explore = b.explore === true;
   const outfitRequest: OutfitRequest = {
     theme,
     // A searched theme doubles as the outfit's label (shown as its occasion on cards).
@@ -47,7 +51,11 @@ export async function POST(request: Request) {
 
   // The AI Stylist profile, when there is one (read from saved reports; no extra AI call): the ideas lean toward
   // their style direction and their colors. A few words more in the same request, so the cost doesn't change.
-  const profile = await styleProfileFor(user.id).catch(() => null);
+  const [profile, choices] = explore
+    ? [null, null]
+    : await Promise.all([styleProfileFor(user.id).catch(() => null), styleChoicesFor(user.id).catch(() => null)]);
+  const about = [describeLean(profile), choices ? describeChoices(choices) : ""].filter(Boolean).join("\n");
+  if (about) outfitRequest.profile = about.slice(0, 1500);
   if (profile?.style && !outfitRequest.style) {
     outfitRequest.style = `${profile.style.direction} (${profile.style.keywords.join(", ")})`.slice(0, 200);
   }

@@ -15,7 +15,7 @@ const cacheKey = (userId: string, key: string) => `private/style-searches/${user
 const normalize = (v: string | undefined) => (v ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 export async function searchKey(userId: string, request: OutfitRequest, closet: ClothingItem[]): Promise<string> {
-  const search = [request.theme, request.occasion, request.weather, request.style, request.colorPreference, request.prompt].map(normalize).join("|");
+  const search = [request.theme, request.occasion, request.weather, request.style, request.colorPreference, request.prompt, request.profile].map(normalize).join("|");
   const pieces = closet
     .map((i) => [i.id, i.category, i.layeringRole, i.warmth, i.color, i.pattern, i.material, i.formality, i.season, i.description].join("~"))
     .sort()

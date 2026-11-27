@@ -52,6 +52,8 @@ export type OutfitRequest = {
   style?: string;
   colorPreference?: string;
   prompt?: string;
+  /** What we know about the person (AI Stylist profile and their own choices): a lean, never a rule. */
+  profile?: string;
 };
 
 function pickRandom<T>(items: T[]): T | undefined {
@@ -118,6 +120,12 @@ function describeRequest(request: OutfitRequest): string {
   if (request.style) lines.push(`Preferred style: ${request.style}`);
   if (request.colorPreference) lines.push(`Color preference: ${request.colorPreference}`);
   if (request.prompt) lines.push(`Additional request: ${request.prompt}`);
+  if (request.profile) {
+    lines.push(
+      "About this person (lean toward it, never a rule; the theme or occasion above comes first, and their own choices beat everything else):",
+      request.profile
+    );
+  }
   return lines.length > 0 ? lines.join("\n") : "No specific preferences given — suggest versatile everyday outfits.";
 }
 

@@ -23,6 +23,8 @@ import { MirrorPieces } from "@/components/MirrorPieces";
 import { PersonPicture } from "@/components/PersonPicture";
 import { OutfitPicks } from "@/components/OutfitPicks";
 import { freePicks } from "@/lib/freePicks";
+import { leanFrom, leanWeight, type Lean } from "@/lib/styleLean";
+import type { StyleChoices } from "@/lib/styleChoices";
 import { ColorFilter, matchesColor, type ColorChoice } from "@/components/ClosetPicker";
 import { profileColors, type StyleProfile } from "@/lib/styleProfile";
 import type { Swatch } from "@/lib/studioModules";
@@ -84,6 +86,7 @@ const EMPTY_LOOK: Look = { outfitId: null, occasion: null, isFavorite: false, tr
 const PICKS_KEY = "virm-studio-picks";
 // The pieces on the mirror, kept for this browser tab, so a piece added from Shopping joins the look already here.
 const LOOK_KEY = "virm-studio-look";
+const EXPLORE_KEY = "virm-studio-explore";
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 
@@ -138,12 +141,30 @@ export default function StudioPage() {
   const [closet, setCloset] = useState<ClothingItem[] | null>(null);
   // The colors from the AI Stylist profile (null without one; undefined while loading). Read only, never generated.
   const [palette, setPalette] = useState<Palette | null | undefined>(undefined);
+  // Their whole profile and their own ♥ / ✕ choices, as a lean for the free picks (null: nothing to lean on).
+  const [lean, setLean] = useState<Lean | null>(null);
   useEffect(() => {
-    fetch("/api/studio")
-      .then(async (res) => (res.ok ? ((await res.json()) as { profile?: StyleProfile }).profile : undefined))
-      .then((profile) => setPalette(profile ? profileColors(profile) : null))
+    Promise.all([
+      fetch("/api/studio").then(async (res) => (res.ok ? ((await res.json()) as { profile?: StyleProfile }).profile : undefined)),
+      fetch("/api/me/style-choices")
+        .then(async (res) => (res.ok ? ((await res.json()) as StyleChoices) : null))
+        .catch(() => null),
+    ])
+      .then(([profile, choices]) => {
+        setLean(leanFrom(profile, choices));
+        setPalette(profile ? profileColors(profile) : null);
+      })
       .catch(() => setPalette(null));
   }, []);
+  // "Explore": ideas that leave their profile out, for something different (remembered on this device).
+  const [explore, setExploreState] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem(EXPLORE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const picksFor = (items: ClothingItem[], exploring = explore) => (exploring ? freePicks(items) : freePicks(items, palette ?? null, lean ? leanWeight(lean) : undefined));
   // The closet couldn't load (a connection hiccup): say so with Try again, never show it as empty.
   const [closetFailed, setClosetFailed] = useState(false);
 
@@ -378,7 +399,7 @@ export default function StudioPage() {
         if (ignore) return;
         const kept: Outfit[] = found.filter((o): o is Outfit => Boolean(o));
         if (kept.length && kept.length === ids.length) setIdeas(kept);
-        else setShuffled(freePicks(closet, palette));
+        else setShuffled(picksFor(closet));
       });
     return () => {
       ignore = true;
@@ -646,7 +667,7 @@ export default function StudioPage() {
       const res = await fetch("/api/outfits/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme: typed || undefined, occasion: typed ? undefined : "Everyday", fresh }),
+        body: JSON.stringify({ theme: typed || undefined, occasion: typed ? undefined : "Everyday", fresh, explore }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; outfits?: Outfit[]; saved?: boolean };
       if (!res.ok || !data.outfits?.length) throw new Error(data.error ?? "Couldn't style that right now.");
@@ -663,10 +684,19 @@ export default function StudioPage() {
     }
   }
 
+  /** ✦ For you / Explore: new free picks in that way right away (free, on the device); Style it follows it too. */
+  function setExplore(exploring: boolean) {
+    setExploreState(exploring);
+    try {
+      localStorage.setItem(EXPLORE_KEY, exploring ? "1" : "0");
+    } catch {}
+    shuffle(exploring);
+  }
+
   /** Style it with no theme: three new free picks from the closet, made on the device (instant, unlimited). */
-  function shuffle() {
+  function shuffle(exploring = explore) {
     if (!closet?.length) return setError("Add a few pieces to your closet first.");
-    const next = freePicks(closet, palette);
+    const next = picksFor(closet, exploring);
     if (!next.length) return setError("Add a few more pieces to make outfits.");
     setError(null);
     setIdeas([]);
@@ -805,13 +835,42 @@ export default function StudioPage() {
   const picksProps = {
     picks: ideas.length ? ideas : shuffled,
     activeId: ideas.length ? look.outfitId : (shuffled.find((p) => sameIds(p.layers.flatMap((l) => l.items).map((i) => i.id), pieces.map((i) => i.id)))?.id ?? null),
-    title: ideas.length ? (ideas[0].occasion ? `${ideas[0].occasion.charAt(0).toUpperCase()}${ideas[0].occasion.slice(1)} picks` : "Picks for you") : palette?.wear.length ? "Picks in your colors" : "Top 3 Picks",
-    note:
-      ideas.length && ideasSaved ? (
-        <button onClick={() => styleTheme(undefined, true)} disabled={styling} className="text-[12px] font-semibold text-[#121821] underline underline-offset-4">
-          {styling ? "Styling…" : "New ideas"}
-        </button>
-      ) : null,
+    title: ideas.length
+      ? ideas[0].occasion
+        ? `${ideas[0].occasion.charAt(0).toUpperCase()}${ideas[0].occasion.slice(1)} picks`
+        : "Picks for you"
+      : explore
+        ? "Something new"
+        : lean
+          ? "Picks for you"
+          : "Top 3 Picks",
+    note: (
+      <>
+        {ideas.length > 0 && ideasSaved && (
+          <button onClick={() => styleTheme(undefined, true)} disabled={styling} className="text-[12px] font-semibold text-[#121821] underline underline-offset-4">
+            {styling ? "Styling…" : "New ideas"}
+          </button>
+        )}
+        {/* ✦ For you (their profile and choices lean the picks) | Explore (leave it out, for something different). */}
+        {lean && (
+          <span role="group" aria-label="Picks" className="ml-auto inline-flex shrink-0 rounded-full bg-[#f1efea] p-0.5 text-[11px] font-semibold">
+            {([false, true] as const).map((exploring) => {
+              const on = explore === exploring;
+              return (
+                <button
+                  key={String(exploring)}
+                  aria-pressed={on}
+                  onClick={() => setExplore(exploring)}
+                  className={`rounded-full px-2.5 py-1 transition ${on ? "bg-[#121821] text-white" : "text-[#5d6874] hover:text-[#121821]"}`}
+                >
+                  {exploring ? "Explore" : "✦ For you"}
+                </button>
+              );
+            })}
+          </span>
+        )}
+      </>
+    ),
     onPick: (pick: Outfit) => {
       if (pick.id.startsWith("pick-")) {
         rememberShown(null);
