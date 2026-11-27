@@ -8,6 +8,8 @@ import { Checklist, Cover, Panel, Stars, Thumb, VerdictRow, Why, shortDay, useRe
 import type { StyledPiece } from "@/lib/closetLook";
 import type { StudioModule, StudioReportData } from "@/lib/studioModules";
 import { topPicks } from "@/lib/studioPicks";
+import { ChoiceButtons } from "@/components/studio/StyleChoiceButtons";
+import type { ChoiceKind } from "@/lib/styleChoices";
 import { JEWELRY_INFO, type JewelryRating, type StyleExtra, type StyleNote } from "@/lib/studioStyle";
 
 type ClosetItem = { id: string; imageUrl: string; category: string; description: string };
@@ -74,13 +76,17 @@ function ClosetLook({ look, onChange }: { look: NonNullable<StyleExtra["look"]>;
 
 /** The Personal Style Guide as a board: verdict, top colors ✓ / ○ / ✗ on your photo, jewelry stars, closet look. */
 /** Recommendations in a few words each, with why underneath. */
-function NoteList({ items }: { items: StyleNote[] }) {
+function NoteList({ items, kind }: { items: StyleNote[]; kind: ChoiceKind }) {
   return (
     <ul className="flex flex-col gap-3">
       {items.map((n) => (
-        <li key={n.name}>
-          <p className="text-[14px] font-semibold text-[#121821]">{n.name}</p>
-          {n.why && <p className="mt-0.5 text-[12.5px] leading-snug text-[#5d6874]">{n.why}</p>}
+        <li key={n.name} className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-semibold text-[#121821]">{n.name}</p>
+            {n.why && <p className="mt-0.5 text-[12.5px] leading-snug text-[#5d6874]">{n.why}</p>}
+          </div>
+          {/* Their own say: ♥ / ✕ (saved; it always wins). */}
+          <ChoiceButtons target={`${kind}:${n.name}`} label={n.name} compact />
         </li>
       ))}
     </ul>
@@ -129,26 +135,26 @@ export function StyleReport({
 
       {/* What each direction means for them, in their clothes. */}
       <Panel module={module} title="What it means for you">
-        <NoteList items={x.directions.map((d) => ({ name: d.name, why: d.why }))} />
+        <NoteList kind="style" items={x.directions.map((d) => ({ name: d.name, why: d.why }))} />
       </Panel>
 
       {x.silhouettes?.length ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Panel module={module} title="Silhouettes">
-            <NoteList items={x.silhouettes} />
+            <NoteList kind="silhouette" items={x.silhouettes} />
             {x.proportions?.length ? (
               <div className="mt-5">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-[1.6px] text-[#5d6874]">Proportions</p>
-                <NoteList items={x.proportions} />
+                <NoteList kind="silhouette" items={x.proportions} />
               </div>
             ) : null}
           </Panel>
           <Panel module={module} title="Fabrics & textures">
-            <NoteList items={x.fabrics ?? []} />
+            <NoteList kind="fabric" items={x.fabrics ?? []} />
             {x.patterns?.length ? (
               <div className="mt-5">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-[1.6px] text-[#5d6874]">Patterns & details</p>
-                <NoteList items={x.patterns} />
+                <NoteList kind="pattern" items={x.patterns} />
               </div>
             ) : null}
           </Panel>
@@ -160,7 +166,10 @@ export function StyleReport({
           <ul className="grid gap-3 md:grid-cols-3">
             {x.formulas.map((f) => (
               <li key={f.name} className="rounded-[14px] bg-[#f6f7f8] p-4">
-                <p className="font-display text-[19px] leading-tight text-[#121821]">{f.name}</p>
+                <div className="flex items-start gap-2">
+                  <p className="min-w-0 flex-1 font-display text-[19px] leading-tight text-[#121821]">{f.name}</p>
+                  <ChoiceButtons target={`formula:${f.name}`} label={f.name} compact />
+                </div>
                 <ul className="mt-2 flex flex-wrap gap-1.5">
                   {f.pieces.map((piece) => (
                     <li key={piece} className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#2b3540] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.08)]">
@@ -218,12 +227,12 @@ export function StyleReport({
         )}
         {x.accessories?.length ? (
           <Panel module={module} title="Accessories">
-            <NoteList items={x.accessories} />
+            <NoteList kind="accessory" items={x.accessories} />
           </Panel>
         ) : null}
         {x.exploreNext?.length ? (
           <Panel module={module} title="Explore next">
-            <NoteList items={x.exploreNext} />
+            <NoteList kind="style" items={x.exploreNext} />
           </Panel>
         ) : null}
         <Panel module={module} title="Your style plan">

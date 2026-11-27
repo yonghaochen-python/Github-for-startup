@@ -46,6 +46,9 @@ model User {
   /// Sign in with Google: Google's id for this person (set the first time they continue with Google).
   googleSub            String?   @unique
   firstReports         FirstReport[]
+  styleFeedback        StyleFeedback[]
+  /// Their own words about their style (e.g. "I never wear skirts"); always wins over the AI's suggestions.
+  styleNote            String?
   /// When the welcome steps were finished or skipped (null: show them). Existing accounts were marked at sign-up.
   onboardedAt          DateTime?
 
@@ -513,4 +516,21 @@ model FirstReport {
 
   @@unique([userId, kind])
   @@index([kind, createdAt])
+}
+
+/// What the person loves or doesn't want (a color, gem, style, silhouette, fabric, pattern, outfit formula…): their
+/// own choices, which always win over the AI's suggestions. target: "kind:name" (e.g. "color:Brick|#9C3B2E").
+model StyleFeedback {
+  id        String   @id @default(cuid())
+  userId    String
+  target    String
+  label     String
+  /// like | dislike
+  verdict   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, target])
 }

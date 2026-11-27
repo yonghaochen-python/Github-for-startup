@@ -7,6 +7,7 @@ import { ArrowRightIcon, CameraIcon, CheckIcon, MirrorIcon } from "@/components/
 import { PageShell, surface } from "@/components/ui";
 import { BackToMyStyle } from "@/components/BackToMyStyle";
 import { ModuleVisual } from "@/components/studio/ModuleVisual";
+import { YourChoices } from "@/components/studio/StyleChoiceButtons";
 import { PortraitControls } from "@/components/studio/PortraitPanel";
 import { StyleProfileBoard } from "@/components/studio/StyleProfile";
 import { portraitUrl, useStudio } from "@/components/studio/useStudio";
@@ -199,6 +200,9 @@ export default function StylistPage() {
                     })}
                   </ul>
                 </section>
+
+                {/* Their own say: what they love and don't want (always wins over the AI). */}
+                <YourChoices />
 
                 {/* Everything so far in one place, once there's at least one report. */}
                 {state.profile && state.profile.sources.length > 0 && <StyleProfileBoard profile={state.profile} portrait={portrait} />}

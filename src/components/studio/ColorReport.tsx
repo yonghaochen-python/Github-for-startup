@@ -5,6 +5,7 @@ import { Checklist, Cover, Panel, Thumb, VerdictRow, Why, shortDay, useRecolored
 import { FAMILY_NAMES, SEASON_INFO, type Adornment, type ClosetColorPick, type ColorExtra, type ColorRating, type RatedSwatch } from "@/lib/studioColor";
 import type { StudioModule, StudioReportData } from "@/lib/studioModules";
 import { topPicks } from "@/lib/studioPicks";
+import { ChoiceButtons } from "@/components/studio/StyleChoiceButtons";
 
 /** Pieces from the person's closet, whole (not cropped), with why (inside a VerdictRow's list). */
 function ClosetPieces({ list }: { list: ClosetColorPick[] }) {
@@ -75,9 +76,15 @@ function Stone({ item, onPick, picked }: { item: Adornment; onPick: () => void; 
 
 /** The full palette, metals and gems, and hair colors: every kind of color, rated for them; tap one for why. */
 function FullPalette({ module, x }: { module: StudioModule; x: ColorExtra }) {
-  const [picked, setPicked] = useState<{ key: string; text: string } | null>(null);
-  const pick = (key: string, text: string) => setPicked((p) => (p?.key === key ? null : { key, text }));
-  const why = picked && <p className="mt-4 rounded-[12px] bg-[#f6f7f8] px-3 py-2 text-[12.5px] text-[#2b3540]">{picked.text}</p>;
+  const [picked, setPicked] = useState<{ key: string; text: string; target: string; label: string } | null>(null);
+  const pick = (key: string, text: string, target: string, label: string) => setPicked((p) => (p?.key === key ? null : { key, text, target, label }));
+  // Why it works for them, and their own say: ♥ Love it / ✕ Not for me (saved; it always wins).
+  const why = picked && (
+    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-[12px] bg-[#f6f7f8] px-3 py-2">
+      <p className="min-w-0 flex-1 text-[12.5px] text-[#2b3540]">{picked.text}</p>
+      <ChoiceButtons target={picked.target} label={picked.label} />
+    </div>
+  );
   return (
     <>
       {x.families && x.families.length > 0 && (
@@ -89,7 +96,9 @@ function FullPalette({ module, x }: { module: StudioModule; x: ColorExtra }) {
                 <ul className="flex flex-wrap gap-x-2 gap-y-3">
                   {f.colors.map((c) => {
                     const key = `${f.family}-${c.name}`;
-                    return <Chip key={key} color={c} picked={picked?.key === key} onPick={() => pick(key, `${c.name}: ${RATING_MARK[c.rating].label}. ${c.note}`)} />;
+                    return (
+                      <Chip key={key} color={c} picked={picked?.key === key} onPick={() => pick(key, `${c.name}: ${RATING_MARK[c.rating].label}. ${c.note}`, `color:${c.name}|${c.hex}`, c.name)} />
+                    );
                   })}
                 </ul>
               </div>
@@ -105,7 +114,7 @@ function FullPalette({ module, x }: { module: StudioModule; x: ColorExtra }) {
               <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {x.adornments.map((j) => {
                   const key = `j-${j.name}`;
-                  return <Stone key={key} item={j} picked={picked?.key === key} onPick={() => pick(key, `${j.name}: ${RATING_MARK[j.rating].label}. ${j.why}`)} />;
+                  return <Stone key={key} item={j} picked={picked?.key === key} onPick={() => pick(key, `${j.name}: ${RATING_MARK[j.rating].label}. ${j.why}`, `gem:${j.name}`, j.name)} />;
                 })}
               </ul>
               {picked?.key.startsWith("j-") && why}
@@ -116,7 +125,7 @@ function FullPalette({ module, x }: { module: StudioModule; x: ColorExtra }) {
               <ul className="flex flex-wrap gap-x-2 gap-y-3">
                 {x.hairColors.map((c) => {
                   const key = `h-${c.name}`;
-                  return <Chip key={key} color={c} picked={picked?.key === key} onPick={() => pick(key, `${c.name}: ${RATING_MARK[c.rating].label}. ${c.note}`)} />;
+                  return <Chip key={key} color={c} picked={picked?.key === key} onPick={() => pick(key, `${c.name}: ${RATING_MARK[c.rating].label}. ${c.note}`, `hair:${c.name}|${c.hex}`, c.name)} />;
                 })}
               </ul>
               {picked?.key.startsWith("h-") && why}

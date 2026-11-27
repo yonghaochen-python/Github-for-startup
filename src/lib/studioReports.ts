@@ -6,6 +6,7 @@ import type { StyledLook, StyledPiece } from "@/lib/closetLook";
 import { topPicks } from "@/lib/studioPicks";
 import { buildStyleProfile, type StyleProfile } from "@/lib/styleProfile";
 import { describeMeasure, type ColorMeasure } from "@/lib/colorMeasureTypes";
+import { describeChoices, styleChoicesFor } from "@/lib/styleChoices";
 import { claimFreeColor, notePaidColor, returnFreeColor, spendFreeColor } from "@/lib/freeColorReport";
 import { portraitReadiness, type ReportSummary, type StudioModuleId, type StudioReportData } from "@/lib/studioModules";
 
@@ -231,8 +232,12 @@ async function makeReport(userId: string, module: StudioModuleId, portrait: { by
  * analysis (when they have one) and the colors measured on their device for this photo.
  */
 async function coloringNotes(userId: string, measure: ColorMeasure | null): Promise<string> {
-  const color = (await styleProfileFor(userId).catch(() => null))?.color ?? null;
+  const [profile, choices] = await Promise.all([styleProfileFor(userId).catch(() => null), styleChoicesFor(userId).catch(() => null)]);
+  const color = profile?.color ?? null;
   const parts: string[] = [];
+  // What they told us themselves comes first: it always wins.
+  const told = choices ? describeChoices(choices) : "";
+  if (told) parts.push(told);
   if (color) {
     parts.push(
       `Their color analysis is already made: ${color.season}${color.secondary ? ` (also ${color.secondary})` : ""}, ${color.undertone} undertone. Best colors: ${color.best.map((s) => s.name).join(", ")}. Neutrals: ${color.neutrals.map((s) => s.name).join(", ")}. Less flattering: ${color.avoid.map((s) => s.name).join(", ")}. Build on it so the reports agree; only depart from it when the photo clearly shows otherwise, and then say why.`
