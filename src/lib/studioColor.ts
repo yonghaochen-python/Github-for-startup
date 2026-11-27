@@ -61,6 +61,27 @@ export const SEASON_INFO: Record<Season, { name: string; feel: string; palette: 
 
 export type NotedSwatch = Swatch & { note?: string };
 
+/** The full palette, family by family, so every kind of color is covered (not only a few favorites). */
+export const COLOR_FAMILIES = ["reds", "pinks", "oranges", "yellows", "greens", "blues", "purples", "browns", "neutrals"] as const;
+export type ColorFamily = (typeof COLOR_FAMILIES)[number];
+export const FAMILY_NAMES: Record<ColorFamily, string> = {
+  reds: "Reds",
+  pinks: "Pinks",
+  oranges: "Oranges",
+  yellows: "Yellows",
+  greens: "Greens",
+  blues: "Blues",
+  purples: "Purples",
+  browns: "Browns",
+  neutrals: "Black, white, grey & beige",
+};
+/** How a color, metal or gem works on them: best, fine, or less flattering near the face. */
+export const COLOR_RATINGS = ["best", "good", "less"] as const;
+export type ColorRating = (typeof COLOR_RATINGS)[number];
+export type RatedSwatch = NotedSwatch & { rating: ColorRating };
+/** A jewelry metal or gemstone, any kind (not a fixed list), with its color and how it works on them. */
+export type Adornment = { name: string; kind: "metal" | "gem"; hex: string; rating: ColorRating; why: string };
+
 /** The color report's own part (StudioReportData.extra). */
 export type ColorExtra = {
   seasons: { season: Season; score: number; note: string }[];
@@ -73,6 +94,12 @@ export type ColorExtra = {
   closet?: { best: ClosetColorPick[]; nearFace: ClosetColorPick[] };
   /** How the light in the photo was read and allowed for. */
   lighting?: string;
+  /** The full palette by family (reports from before this have none). */
+  families?: { family: ColorFamily; colors: RatedSwatch[] }[];
+  /** Metals and gemstones, rated for them. */
+  adornments?: Adornment[];
+  /** Hair-color directions, rated for them. */
+  hairColors?: RatedSwatch[];
 };
 
 export type ClosetColorPick = { id: string; imageUrl: string; name: string; note: string };

@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { Checklist, Cover, Panel, Thumb, VerdictRow, Why, shortDay, useRecolored } from "@/components/studio/board";
-import { SEASON_INFO, type ClosetColorPick, type ColorExtra } from "@/lib/studioColor";
+import { FAMILY_NAMES, SEASON_INFO, type Adornment, type ClosetColorPick, type ColorExtra, type ColorRating, type RatedSwatch } from "@/lib/studioColor";
 import type { StudioModule, StudioReportData } from "@/lib/studioModules";
 import { topPicks } from "@/lib/studioPicks";
 
@@ -18,6 +19,111 @@ function ClosetPieces({ list }: { list: ClosetColorPick[] }) {
           <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#4f5b66]">{p.note}</p>
         </li>
       ))}
+    </>
+  );
+}
+
+const RATING_MARK: Record<ColorRating, { mark: string; className: string; label: string }> = {
+  best: { mark: "✓", className: "bg-emerald-500 text-white", label: "Best" },
+  good: { mark: "", className: "", label: "Good" },
+  less: { mark: "✕", className: "bg-rose-500 text-white", label: "Less near your face" },
+};
+
+/** One color: a round swatch with ✓ (best) or ✕ (less near the face), its name under it. Tap for why. */
+function Chip({ color, onPick, picked }: { color: RatedSwatch; onPick: () => void; picked: boolean }) {
+  const r = RATING_MARK[color.rating];
+  return (
+    <li className="w-[62px]">
+      <button onClick={onPick} aria-pressed={picked} title={`${color.name}: ${r.label}${color.note ? `. ${color.note}` : ""}`} className="flex w-full flex-col items-center">
+        <span
+          className={`relative h-11 w-11 rounded-full shadow-[inset_0_0_0_1px_rgba(18,24,33,0.1)] ${picked ? "ring-2 ring-[#121821] ring-offset-2" : ""}`}
+          style={{ background: color.hex }}
+        >
+          {r.mark && (
+            <span className={`absolute -right-1 -top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full text-[9px] font-bold ${r.className}`} aria-hidden>
+              {r.mark}
+            </span>
+          )}
+        </span>
+        <span className="mt-1 line-clamp-2 text-center text-[10.5px] leading-tight text-[#4f5b66]">{color.name}</span>
+      </button>
+    </li>
+  );
+}
+
+/** A metal or gemstone, drawn as a small polished stone in its own color. */
+function Stone({ item, onPick, picked }: { item: Adornment; onPick: () => void; picked: boolean }) {
+  const r = RATING_MARK[item.rating];
+  return (
+    <li>
+      <button
+        onClick={onPick}
+        aria-pressed={picked}
+        title={`${item.name}: ${r.label}. ${item.why}`}
+        className={`flex w-full flex-col items-center rounded-[14px] bg-[#f6f7f8] px-2 py-3 ${picked ? "ring-2 ring-[#121821]" : ""}`}
+      >
+        <span
+          className={`h-10 w-10 shadow-[0_3px_8px_rgba(18,24,33,0.18)] ${item.kind === "metal" ? "rounded-full" : "rotate-45 rounded-[10px]"}`}
+          style={{ background: `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.9), ${item.hex} 42%, ${item.hex} 68%, rgba(0,0,0,0.35))` }}
+        />
+        <span className="mt-2 text-[12.5px] font-semibold text-[#121821]">{item.name}</span>
+        <span className={`text-[10.5px] font-semibold ${item.rating === "best" ? "text-emerald-600" : item.rating === "less" ? "text-rose-600" : "text-[#5d6874]"}`}>{r.label}</span>
+      </button>
+    </li>
+  );
+}
+
+/** The full palette, metals and gems, and hair colors: every kind of color, rated for them; tap one for why. */
+function FullPalette({ module, x }: { module: StudioModule; x: ColorExtra }) {
+  const [picked, setPicked] = useState<{ key: string; text: string } | null>(null);
+  const pick = (key: string, text: string) => setPicked((p) => (p?.key === key ? null : { key, text }));
+  const why = picked && <p className="mt-4 rounded-[12px] bg-[#f6f7f8] px-3 py-2 text-[12.5px] text-[#2b3540]">{picked.text}</p>;
+  return (
+    <>
+      {x.families && x.families.length > 0 && (
+        <Panel module={module} title="Your full palette" note="✓ best · ✕ less near your face · tap for why">
+          <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+            {x.families.map((f) => (
+              <div key={f.family}>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[1.6px] text-[#5d6874]">{FAMILY_NAMES[f.family]}</p>
+                <ul className="flex flex-wrap gap-x-2 gap-y-3">
+                  {f.colors.map((c) => {
+                    const key = `${f.family}-${c.name}`;
+                    return <Chip key={key} color={c} picked={picked?.key === key} onPick={() => pick(key, `${c.name}: ${RATING_MARK[c.rating].label}. ${c.note}`)} />;
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+          {picked && !picked.key.startsWith("j-") && !picked.key.startsWith("h-") && why}
+        </Panel>
+      )}
+      {((x.adornments && x.adornments.length > 0) || (x.hairColors && x.hairColors.length > 0)) && (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          {x.adornments && x.adornments.length > 0 && (
+            <Panel module={module} title="Metals & gems">
+              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {x.adornments.map((j) => {
+                  const key = `j-${j.name}`;
+                  return <Stone key={key} item={j} picked={picked?.key === key} onPick={() => pick(key, `${j.name}: ${RATING_MARK[j.rating].label}. ${j.why}`)} />;
+                })}
+              </ul>
+              {picked?.key.startsWith("j-") && why}
+            </Panel>
+          )}
+          {x.hairColors && x.hairColors.length > 0 && (
+            <Panel module={module} title="Hair colors">
+              <ul className="flex flex-wrap gap-x-2 gap-y-3">
+                {x.hairColors.map((c) => {
+                  const key = `h-${c.name}`;
+                  return <Chip key={key} color={c} picked={picked?.key === key} onPick={() => pick(key, `${c.name}: ${RATING_MARK[c.rating].label}. ${c.note}`)} />;
+                })}
+              </ul>
+              {picked?.key.startsWith("h-") && why}
+            </Panel>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -110,6 +216,8 @@ export function ColorReport({ module, data, portrait, createdAt }: { module: Stu
           <Why text={data.sections.find((s) => s.title === "How to wear it")?.body ?? ""} label="How to wear them" />
         </Panel>
       </div>
+
+      <FullPalette module={module} x={x} />
 
       {x.closet && (x.closet.best.length > 0 || x.closet.nearFace.length > 0) && (
         <Panel module={module} title="From your closet">

@@ -1,6 +1,6 @@
 import { anthropic, OUTFIT_MODEL, firstText } from "@/lib/anthropic";
 import { isDevMode } from "@/lib/auth";
-import { SEASONS, isHex, type ColorExtra, type NotedSwatch, type Season } from "@/lib/studioColor";
+import { COLOR_FAMILIES, COLOR_RATINGS, SEASONS, isHex, type Adornment, type ColorExtra, type ColorFamily, type NotedSwatch, type RatedSwatch, type Season } from "@/lib/studioColor";
 import type { StudioReportData } from "@/lib/studioModules";
 import type { MakeupExtra } from "@/lib/studioMakeup";
 import { HAIR_DIMENSIONS, HAIR_FAMILIES, type HairDimension, type HairExtra, type HairRating } from "@/lib/studioHair";
@@ -50,6 +50,18 @@ const seasonRef = {
   type: "object",
   properties: { season: { type: "string", enum: [...SEASONS] }, subtype: { type: "string", description: "e.g. 'Soft Autumn', 'Light Spring'" } },
   required: ["season", "subtype"],
+  additionalProperties: false,
+};
+
+const ratedSwatchSchema = {
+  type: "object",
+  properties: {
+    name: { type: "string" },
+    hex: { type: "string", description: "#RRGGBB" },
+    rating: { type: "string", enum: [...COLOR_RATINGS], description: "best: lights them up; good: works; less: less flattering near the face" },
+    note: { type: "string", description: "A few words: why, for their coloring" },
+  },
+  required: ["name", "hex", "rating", "note"],
   additionalProperties: false,
 };
 
@@ -106,6 +118,38 @@ const COLOR_SCHEMA = {
     accents: { type: "array", items: swatchSchema, description: "4 accent colors" },
     lessHarmonious: { type: "array", items: swatchSchema, description: "4 colors that may create less harmony near the face" },
     howToWear: { type: "string", description: "Two sentences of practical advice: where to place colors, combining them" },
+    palette: {
+      type: "array",
+      description:
+        "Their full palette, every family once: reds, pinks, oranges, yellows, greens, blues, purples, browns, neutrals. 3 to 5 colors per family covering its range (light to deep, soft to bright), each rated for them. Neutrals must include their black, white, grey, beige/ivory and navy (rated honestly, e.g. charcoal best and pure black less).",
+      items: {
+        type: "object",
+        properties: {
+          family: { type: "string", enum: [...COLOR_FAMILIES] },
+          colors: { type: "array", items: ratedSwatchSchema },
+        },
+        required: ["family", "colors"],
+        additionalProperties: false,
+      },
+    },
+    jewelry: {
+      type: "array",
+      description:
+        "8 to 12 jewelry metals and gemstones of any kind (e.g. gold, silver, platinum, rose gold, copper, brass, pearl, opal, moonstone, emerald, sapphire, ruby, amethyst, turquoise, jade, garnet, topaz, aquamarine, onyx, citrine, peridot, tanzanite, diamond), chosen and rated for their coloring",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          kind: { type: "string", enum: ["metal", "gem"] },
+          hex: { type: "string", description: "#RRGGBB, the color it shows" },
+          rating: { type: "string", enum: [...COLOR_RATINGS] },
+          why: { type: "string", description: "One short sentence on how it works with their coloring" },
+        },
+        required: ["name", "kind", "hex", "rating", "why"],
+        additionalProperties: false,
+      },
+    },
+    hairColors: { type: "array", items: ratedSwatchSchema, description: "4 to 6 hair-color directions (natural to bolder), rated for them" },
     closetBest: { type: "array", items: closetPickSchema, description: "Up to 6 pieces from their closet in their best colors, best first (empty if none)" },
     closetNearFace: {
       type: "array",
@@ -134,6 +178,9 @@ const COLOR_SCHEMA = {
     "accents",
     "lessHarmonious",
     "howToWear",
+    "palette",
+    "jewelry",
+    "hairColors",
     "closetBest",
     "closetNearFace",
     "confidence",
@@ -161,6 +208,9 @@ type ColorAnswer = {
   accents: NotedSwatch[];
   lessHarmonious: NotedSwatch[];
   howToWear: string;
+  palette: { family: ColorFamily; colors: RatedSwatch[] }[];
+  jewelry: Adornment[];
+  hairColors: RatedSwatch[];
   closetBest: { id: string; note: string }[];
   closetNearFace: { id: string; note: string }[];
   confidence: "high" | "medium" | "low";
@@ -172,6 +222,27 @@ const clean = (list: NotedSwatch[], max: number) =>
     .filter((s) => isHex(s.hex))
     .slice(0, max)
     .map((s) => ({ name: s.name.slice(0, 40), hex: s.hex.toUpperCase(), note: s.note?.slice(0, 120) ?? "" }));
+
+const rating = (r: string): RatedSwatch["rating"] => (COLOR_RATINGS.includes(r as RatedSwatch["rating"]) ? (r as RatedSwatch["rating"]) : "good");
+const cleanRated = (list: RatedSwatch[], max: number): RatedSwatch[] =>
+  list
+    .filter((c) => isHex(c.hex))
+    .slice(0, max)
+    .map((c) => ({ name: c.name.slice(0, 40), hex: c.hex.toUpperCase(), note: c.note?.slice(0, 120) ?? "", rating: rating(c.rating) }));
+/** Every family once, in order, 6 colors at most each. */
+function cleanFamilies(list: { family: ColorFamily; colors: RatedSwatch[] }[]) {
+  return COLOR_FAMILIES.flatMap((family) => {
+    const found = list.find((f) => f.family === family);
+    const colors = found ? cleanRated(found.colors, 6) : [];
+    return colors.length ? [{ family, colors }] : [];
+  });
+}
+function cleanAdornments(list: Adornment[]): Adornment[] {
+  return list
+    .filter((j) => isHex(j.hex) && j.name.trim())
+    .slice(0, 14)
+    .map((j) => ({ name: j.name.slice(0, 30), kind: j.kind === "metal" ? "metal" : "gem", hex: j.hex.toUpperCase(), rating: rating(j.rating), why: j.why.slice(0, 140) }));
+}
 
 /** The report as pages show it, from the AI's answer (or the practice answer). */
 function colorReport(a: ColorAnswer, closet: ClothingItem[] = []): StudioReportData {
@@ -196,6 +267,9 @@ function colorReport(a: ColorAnswer, closet: ClothingItem[] = []): StudioReportD
     explanation: a.explanation,
     groups: { clothing: clean(a.clothing, 10), neutrals: clean(a.neutrals, 6), accents: clean(a.accents, 6), lessHarmonious: clean(a.lessHarmonious, 6) },
     ...(best.length || nearFace.length ? { closet: { best, nearFace } } : {}),
+    families: cleanFamilies(a.palette ?? []),
+    adornments: cleanAdornments(a.jewelry ?? []),
+    hairColors: cleanRated(a.hairColors ?? [], 6),
     ...(a.lightingRead ? { lighting: a.lightingRead.slice(0, 400) } : {}),
   };
   return {
@@ -214,6 +288,22 @@ function colorReport(a: ColorAnswer, closet: ClothingItem[] = []): StudioReportD
 }
 
 const PRACTICE_COLOR: ColorAnswer = {
+  palette: [
+    { family: "reds", colors: [{ name: "Brick", hex: "#9C3B2E", rating: "best", note: "" }, { name: "Tomato", hex: "#E0533D", rating: "good", note: "" }, { name: "Blue red", hex: "#C8102E", rating: "less", note: "" }] },
+    { family: "pinks", colors: [{ name: "Salmon", hex: "#F08C78", rating: "best", note: "" }, { name: "Dusty rose", hex: "#C98C8C", rating: "good", note: "" }, { name: "Fuchsia", hex: "#D1349B", rating: "less", note: "" }] },
+    { family: "greens", colors: [{ name: "Olive", hex: "#708238", rating: "best", note: "" }, { name: "Forest", hex: "#2E5E3E", rating: "best", note: "" }, { name: "Mint", hex: "#A8E6CF", rating: "less", note: "" }] },
+    { family: "blues", colors: [{ name: "Teal", hex: "#0F7C7C", rating: "best", note: "" }, { name: "Denim", hex: "#4A6C8C", rating: "good", note: "" }, { name: "Icy blue", hex: "#D6E6F2", rating: "less", note: "" }] },
+    { family: "neutrals", colors: [{ name: "Cream", hex: "#F3EBD3", rating: "best", note: "" }, { name: "Charcoal", hex: "#3C3C3C", rating: "good", note: "" }, { name: "Black", hex: "#0B0B0B", rating: "less", note: "" }, { name: "Optic white", hex: "#FAFAFA", rating: "less", note: "" }] },
+  ],
+  jewelry: [
+    { name: "Gold", kind: "metal", hex: "#C9A227", rating: "best", why: "Practice text." },
+    { name: "Opal", kind: "gem", hex: "#E8E0D0", rating: "good", why: "Practice text." },
+    { name: "Silver", kind: "metal", hex: "#C7CCD2", rating: "less", why: "Practice text." },
+  ],
+  hairColors: [
+    { name: "Chestnut", hex: "#6B3E26", rating: "best", note: "" },
+    { name: "Ash blonde", hex: "#C2B280", rating: "less", note: "" },
+  ],
   lightingRead: "Practice: no photo was read.",
   observations: "Practice: no photo was read.",
   closetBest: [],
@@ -277,7 +367,7 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
 
   const message = await anthropic.messages.create({
     model: OUTFIT_MODEL,
-    max_tokens: 8000,
+    max_tokens: 16000,
     output_config: { format: { type: "json_schema", schema: COLOR_SCHEMA } },
     messages: [
       {
@@ -309,6 +399,11 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
               "   cool+soft+light-to-medium, Autumn warm+soft+medium-to-deep, Winter cool+clear+high contrast.",
               "4. Build their palette with real, specific color names and accurate HEX codes that match the subtype's",
               "   temperature, depth and softness (not generic lists). Keywords describe the palette, never the person.",
+              "   Also give the full palette family by family (reds, pinks, oranges, yellows, greens, blues, purples, browns,",
+              "   neutrals incl. their black, white, grey, beige and navy), rating each color for them, so they know how every",
+              "   kind of color works on them, not only the best few. Then jewelry: 8-12 metals and gemstones of any kind",
+              "   (opal, emerald, amethyst, platinum… not only the usual few), and hair-color directions. Rate each by how it",
+              "   looks against their face (best / good / less) and say why in a few words.",
               "   The whole point: their best colors make the face look brighter, clearer and more awake (even skin, less",
               "   shadow, eyes that stand out); less harmonious ones make it look dull, sallow, gray or tired. Picture each",
               "   color under their chin and keep only those that light them up. Don't default to muted, earthy Autumn",
