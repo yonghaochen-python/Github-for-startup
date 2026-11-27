@@ -267,6 +267,9 @@ export async function detectClothingItems(image: SavedImage, size?: ImageSize, m
                 ? `The image is ${grid.width} x ${grid.height} pixels; give each box in those pixels, (0,0) at the top-left.`
                 : `Give each box on a ${grid.width} x ${grid.height} grid laid over the image, (0,0) at the top-left.`,
               "Only list items you can actually see; skip anything hidden, cut off, or too small to make out.",
+              "Only clothing, shoes and things worn as accessories (bags, hats, scarves, belts, jewelry, watches, sunglasses).",
+              "Never list a phone or phone case, a cup or drink, keys, a camera, a mirror, furniture or anything else that",
+              "isn't worn, even when someone is holding it (for example in a mirror selfie).",
               "Give a brand only when a logo, label or printed brand name is clearly visible on that item; otherwise leave it empty.",
               "If you can't confidently identify any distinct clothing items, return an empty items array.",
               closet.length
