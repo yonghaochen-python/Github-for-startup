@@ -112,9 +112,13 @@ export default function StylistPage() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {picture && <img src={picture} alt="Your photo" className="h-full w-full object-cover" />}
                   </div>
-                  <p className="flex items-center gap-1 text-[13px] font-semibold text-[#2f6b45]">
-                    <CheckIcon className="h-3.5 w-3.5" /> Photo ready
-                  </p>
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1 text-[13px] font-semibold text-[#2f6b45]">
+                      <CheckIcon className="h-3.5 w-3.5" /> Photo ready
+                    </p>
+                    {/* Cropped from a full-length photo: fine, but a close-up reads colors more truly. */}
+                    {portrait?.checks?.zoomed && <p className="text-[11.5px] text-[#5d6874]">A close-up gives truer colors</p>}
+                  </div>
                   <details className="ml-auto text-[12.5px]">
                     <summary className="cursor-pointer list-none font-semibold text-[#5d6874] underline underline-offset-4 [&::-webkit-details-marker]:hidden">
                       Change

@@ -103,6 +103,8 @@ export type PortraitChecks = {
   brightness: number;
   /** A face was found, and it's large enough to read. */
   face: "clear" | "small" | "none" | "unknown";
+  /** Cropped from a full-length photo (the face was small): fine to read, but a close-up gives truer colors. */
+  zoomed?: boolean;
 };
 
 export type PortraitInfo = { version: string; checks: PortraitChecks | null };

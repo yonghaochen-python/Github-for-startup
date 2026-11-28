@@ -30,7 +30,7 @@ function readChecks(raw: FormDataEntryValue | null): PortraitChecks | null {
     const c = JSON.parse(typeof raw === "string" ? raw : "") as PortraitChecks;
     const n = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
     if (!n(c.width, 20000) || !n(c.height, 20000) || !n(c.brightness, 255) || !["clear", "small", "none", "unknown"].includes(c.face)) return null;
-    return { width: Math.round(c.width), height: Math.round(c.height), brightness: Math.round(c.brightness), face: c.face };
+    return { width: Math.round(c.width), height: Math.round(c.height), brightness: Math.round(c.brightness), face: c.face, ...(c.zoomed === true ? { zoomed: true } : {}) };
   } catch {
     return null;
   }

@@ -51,12 +51,14 @@ export function useStudio() {
     const source = fromTryOnPhoto ? await cropPortrait(photo) : photo;
     if (!source) throw new Error("We couldn't find your face in your try-on photo. Upload a portrait instead.");
     let { blob, checks } = await preparePortrait(source);
+    // From the try-on photo: cropped from a full-length photo.
+    if (fromTryOnPhoto) checks = { ...checks, zoomed: true };
     // A full-body photo (face too small to read): zoom in on the head and shoulders instead of turning it down,
     // and keep the zoomed one only if the face then reads clearly.
     if (checks.face === "small") {
       const zoomed = await cropPortrait(source).catch(() => null);
       const prepared = zoomed ? await preparePortrait(zoomed).catch(() => null) : null;
-      if (prepared?.checks.face === "clear") ({ blob, checks } = prepared);
+      if (prepared?.checks.face === "clear") ({ blob, checks } = { ...prepared, checks: { ...prepared.checks, zoomed: true } });
     }
     const form = new FormData();
     form.append("photo", blob, "portrait.jpg");

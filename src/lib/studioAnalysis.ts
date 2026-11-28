@@ -384,7 +384,13 @@ const PRACTICE_COLOR: ColorAnswer = {
 };
 
 /** Seasonal Color Analysis of the portrait. */
-export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: string }, measure: ColorMeasure | null, closet: ClothingItem[]): Promise<Analysis> {
+export async function analyzeColor(
+  portrait: { bytes: Uint8Array; mediaType: string },
+  measure: ColorMeasure | null,
+  closet: ClothingItem[],
+  /** Cropped from a full-length photo: the face is small, so read more carefully. */
+  zoomed = false
+): Promise<Analysis> {
   if (inPracticeMode()) {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     const sample = closet.slice(0, 2).map((item) => ({ id: item.id, note: "Practice: a piece in your best colors." }));
@@ -409,6 +415,12 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
               RESPECT,
               "",
               "Make a personal seasonal color analysis from this portrait, the way a careful professional analyst would.",
+              ...(zoomed
+                ? [
+                    "This portrait was cropped from a full-length photo, so the face is small: read it carefully, lower your",
+                    "confidence, and say in limits that a daylight close-up of the face would give a truer reading.",
+                  ]
+                : []),
               "",
               "Work in this order, writing each step down before the next:",
               "1. The light (lightingRead). Photos lie about color: warm lamps make almost anyone look like an Autumn, shade",
@@ -423,7 +435,9 @@ export async function analyzeColor(portrait: { bytes: Uint8Array; mediaType: str
               "   warm, pink/rosy/blue = cool, both or neither = neutral, greenish-gold = olive). Value: how light or deep",
               "   skin, hair and eyes are together. Chroma: clear and bright vs soft and muted (muted eyes and ashy or",
               "   mixed hair point to soft). Contrast: the lightness difference between skin, hair and eyes. Hair dye,",
-              "   makeup and tans aren't natural coloring: note them and lean on the eyes and skin.",
+              "   makeup and tans aren't natural coloring: note them and lean on the eyes and skin. Ignore color thrown onto",
+              "   the face by clothing, walls or surroundings (an olive, brown or orange top warms the chin and jaw; a red",
+              "   wall warms one cheek): judge the undertone from the forehead, the center of the cheeks and around the eyes.",
               "3. Only then score the four seasons and choose the primary season and subtype (a secondary one only if it",
               "   truly fits). Every choice must follow from steps 1–2: Spring warm+clear+light-to-medium, Summer",
               "   cool+soft+light-to-medium, Autumn warm+soft+medium-to-deep, Winter cool+clear+high contrast.",

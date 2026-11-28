@@ -223,7 +223,7 @@ export async function deleteReport(userId: string, id: string): Promise<boolean>
 
 async function makeReport(userId: string, module: StudioModuleId, portrait: { bytes: Uint8Array; mediaType: string }, measure: ColorMeasure | null): Promise<Analysis> {
   const closet = module === "color" || module === "style" ? await prisma.clothingItem.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }) : [];
-  if (module === "color") return analyzeColor(portrait, measure, closet);
+  if (module === "color") return analyzeColor(portrait, measure, closet, Boolean((await portraitInfo(userId))?.checks?.zoomed));
   const notes = await coloringNotes(userId, measure);
   if (module === "makeup") return analyzeMakeup(portrait, notes);
   if (module === "hair") return analyzeHair(portrait, notes);
