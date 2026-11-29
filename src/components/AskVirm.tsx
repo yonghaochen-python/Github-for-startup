@@ -5,8 +5,9 @@ import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { SparkleIcon } from "@/components/Icons";
 import { askMirror, askOutfit, WEAR_EVENT, WEAR_LOOK_EVENT } from "@/lib/askContext";
+import { addTurns, clearThread, threadForAi, useAskThread, type ThreadTurn } from "@/lib/askThread";
 
-type Turn = { role: "user" | "assistant"; text: string; pieceIds?: string[]; outfits?: { name: string; line: string; itemIds: string[] }[] };
+type Turn = ThreadTurn;
 type Piece = { id: string; imageUrl: string; description: string };
 
 const STARTERS = ["What colors suit me best?", "What top goes with black pants?", "Is my outfit good for a dinner date?"];
@@ -15,7 +16,9 @@ export const MIRROR_STARTERS = ["How does this look on me?", "What would make th
 /**
  * Ask Virm: the ✦ in the top bar opens a stylist to chat with, on any page. In Studio it also looks at the mirror (the
  * try-on picture of you, or your photo), so its advice is about this look on you. Answers point to pieces from your
- * own closet (Try on puts one on in Studio and tries the look on). The chat lives only in this page: nothing is saved.
+ * own closet (Try on puts one on in Studio and tries the look on). It's the same conversation as Studio's "Ask Virm…"
+ * line (lib/askThread): questions asked there, their outfits, and the piece being styled around are all here. Kept for
+ * this browser tab only; nothing is saved on the server.
  */
 export function AskVirm() {
   const [open, setOpen] = useState(false);
@@ -48,7 +51,8 @@ export function AskVirm() {
  * (Mirror mode); `starters` are the first suggestions.
  */
 export function AskChat({ onClose, onDark = false, starters }: { onClose: () => void; onDark?: boolean; starters?: string[] }) {
-  const [turns, setTurns] = useState<Turn[]>([]);
+  // The shared conversation (Studio's "Ask Virm…" line and this chat), and the piece being styled around.
+  const { turns, focus } = useAskThread();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +91,7 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
     const q = question.trim();
     if (!q || busy) return;
     const next: Turn[] = [...turns, { role: "user", text: q }];
-    setTurns(next);
+    addTurns({ role: "user", text: q });
     setText("");
     setError(null);
     setBusy(true);
@@ -95,7 +99,8 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        turns: next.map(({ role, text }) => ({ role, text })),
+        turns: threadForAi(next),
+        focus: focus?.id,
         outfit: askOutfit(),
         photo: usePhoto,
         mirror: pathname === "/studio" ? askMirror() : null,
@@ -107,7 +112,7 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
     if (res?.ok && data.reply) {
       // With outfits, they show the pieces; the single pieces are only for answers without them.
       const outfits = data.outfits ?? [];
-      setTurns([...next, { role: "assistant", text: data.reply, pieceIds: outfits.length ? [] : (data.pieceIds ?? []), outfits }]);
+      addTurns({ role: "assistant", text: data.reply, pieceIds: outfits.length ? [] : (data.pieceIds ?? []), outfits });
       if (data.left !== undefined) setLeft(data.left);
       setUsePhoto(false);
     } else {
@@ -140,10 +145,16 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-semibold leading-tight">Ask Virm</p>
           <p className={`text-[11px] ${t.sub}`}>
-            {seesMirror ? "Looking at your mirror" : "Your stylist"}
+            {focus ? `Styling around ${focus.name}` : seesMirror ? "Looking at your mirror" : "Your stylist"}
             {left === undefined ? "" : left === null ? " · no limit" : ` · ${left} left this month`}
           </p>
         </div>
+        {/* A fresh conversation (the one so far is shared with Studio's Ask Virm line). */}
+        {turns.length > 0 && (
+          <button onClick={clearThread} disabled={busy} className={`rounded-full px-3 py-1.5 text-[11.5px] font-semibold ${t.close}`}>
+            New chat
+          </button>
+        )}
         <button onClick={onClose} aria-label="Close" className={`flex h-8 w-8 items-center justify-center rounded-full text-[18px] leading-none ${t.close}`}>
           ×
         </button>

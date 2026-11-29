@@ -214,7 +214,15 @@ async function mirrorPicture(userId: string, mirror: AskMirror): Promise<{ bytes
   return img ? { ...img, label: "(This is me in the mirror right now, in my own clothes.)" } : null;
 }
 
-export async function askVirm(userId: string, turns: AskTurn[], outfitIds: string[], withPhoto: boolean, mirror: AskMirror = null): Promise<AskAnswer> {
+export async function askVirm(
+  userId: string,
+  turns: AskTurn[],
+  outfitIds: string[],
+  withPhoto: boolean,
+  mirror: AskMirror = null,
+  /** The piece they're styling around in Studio (Style this piece), if any. */
+  focusId: string | null = null
+): Promise<AskAnswer> {
   const meter = newMeter();
   const [{ text, closetIds }, inMirror] = await Promise.all([contextFor(userId), mirrorPicture(userId, mirror)]);
   const wearing = outfitIds.filter((id) => closetIds.has(id)).slice(0, 8);
@@ -239,7 +247,8 @@ export async function askVirm(userId: string, turns: AskTurn[], outfitIds: strin
       });
       content.push({ type: "text", text: "(This is my photo, so you can see my coloring.)" });
     }
-    content.push({ type: "text", text: (wearing.length ? `(Wearing in Studio now: ${wearing.join(", ")})\n` : "") + t.text });
+    const focus = focusId && closetIds.has(focusId) ? `(Styling around this piece: ${focusId}. Build around it; it's in every outfit.)\n` : "";
+    content.push({ type: "text", text: focus + (wearing.length ? `(Wearing in Studio now: ${wearing.join(", ")})\n` : "") + t.text });
     return { role: "user", content };
   });
 

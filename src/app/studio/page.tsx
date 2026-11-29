@@ -17,6 +17,7 @@ import { useToast } from "@/components/Toast";
 import { CameraIcon, MirrorIcon, SearchIcon, SparkleIcon } from "@/components/Icons";
 import { AskChat } from "@/components/AskVirm";
 import { askMirror, askOutfit, setAskMirror, setAskOutfit, WEAR_EVENT, WEAR_LOOK_EVENT } from "@/lib/askContext";
+import { addTurns, askThread, setThreadFocus, threadForAi } from "@/lib/askThread";
 import { ErrorNote, PageShell, btnPrimary, btnSecondary, mirrorFrame } from "@/components/ui";
 import { OutfitFlatLay } from "@/components/OutfitFlatLay";
 import { MirrorPieces } from "@/components/MirrorPieces";
@@ -173,6 +174,10 @@ export default function StudioPage() {
   // while the others change, until they close the looks or unlock it.
   const [styled, setStyled] = useState<{ piece: ClothingItem; looks: StyledLook[]; seen: string[] } | null>(null);
   const lockedId = styled?.piece.id ?? null;
+  // The conversation knows the piece being styled around (the ✦ chat and the Ask Virm line both use it).
+  useEffect(() => {
+    setThreadFocus(styled ? { id: styled.piece.id, name: styled.piece.description.split(/[,;(]/)[0].trim() } : null);
+  }, [styled]);
   // "Explore": ideas that leave their profile out, for something different (remembered on this device).
   const [explore, setExploreState] = useState(() => {
     try {
@@ -745,6 +750,15 @@ export default function StudioPage() {
       if (!res.ok || !data.outfits?.length) throw new Error(data.error ?? "Couldn't style that right now.");
       setIdeasSaved(Boolean(data.saved));
       setIdeasTheme(typed || ideasTheme || "Everyday");
+      // The chat knows what was searched and shown, for a follow-up there.
+      addTurns(
+        { role: "user", text: typed || "Everyday outfits" },
+        {
+          role: "assistant",
+          text: `Three looks for ${typed || "every day"}.`,
+          outfits: data.outfits.map((o) => ({ name: o.occasion ?? "", line: o.rationale, itemIds: o.layers.flatMap((l) => l.items.map((i) => i.id)) })),
+        }
+      );
       setAsked(null);
       setStyled(null);
       setIdeas(data.outfits);
@@ -776,7 +790,13 @@ export default function StudioPage() {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ turns: [{ role: "user", text: question.slice(0, 500) }], outfit: askOutfit(), mirror: askMirror() }),
+        // The whole conversation so far (shared with the ✦ chat), and the piece being styled around.
+        body: JSON.stringify({
+          turns: threadForAi([...askThread().turns, { role: "user", text: question.slice(0, 500) }]),
+          outfit: askOutfit(),
+          mirror: askMirror(),
+          focus: lockedId ?? undefined,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as { reply?: string; outfits?: { name: string; line: string; itemIds: string[] }[]; error?: string };
       if (!res.ok || !data.reply) throw new Error(data.error ?? "Couldn't answer right now. Please try again.");
@@ -787,7 +807,12 @@ export default function StudioPage() {
           ? [{ id: `ask-${items.map((i) => i.id).join(",")}`, rationale: o.line, isFavorite: false, occasion: o.name, layers: items.map((i) => ({ role: i.layeringRole, items: [i] })) }]
           : [];
       });
-      setStyled(null);
+      addTurns(
+        { role: "user", text: question.slice(0, 500) },
+        { role: "assistant", text: data.reply, outfits: outfits.map((o) => ({ name: o.occasion ?? "", line: o.rationale, itemIds: o.layers.flatMap((l) => l.items.map((i) => i.id)) })) }
+      );
+      // A question about the piece being styled keeps it locked; otherwise the answer takes the picks' place.
+      if (!lockedId) setStyled(null);
       setAsked({ question, reply: data.reply, outfits });
       requestAnimationFrame(() => document.querySelector('[aria-label="Top picks"]')?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     } catch (err) {
@@ -960,9 +985,15 @@ export default function StudioPage() {
           ? "Picks for you"
           : "Picks",
     note: asked ? (
-      <button onClick={() => setAsked(null)} aria-label="Close this answer" className="ml-auto shrink-0 px-1 text-[13px] text-[#5d6874] hover:text-[#121821]">
-        ✕
-      </button>
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {/* Continue: the conversation, with this question and answer in it. */}
+        <button onClick={() => setMirrorMode(true)} className="text-[12px] font-semibold text-[#121821] underline underline-offset-4">
+          Continue
+        </button>
+        <button onClick={() => setAsked(null)} aria-label="Close this answer" className="px-1 text-[13px] text-[#5d6874] hover:text-[#121821]">
+          ✕
+        </button>
+      </span>
     ) : (
       <>
         {ideas.length > 0 && ideasSaved && (
@@ -1476,7 +1507,7 @@ export default function StudioPage() {
                 {/* Computers: the outfit column beside the photo: Style it on top, then the picks it makes. */}
                 <div className="hidden min-h-0 flex-col gap-3 border-l border-black/[0.07] p-3 md:flex">
                   {themeForm("studio-theme-side", true, "!flex-none !basis-auto !bg-[#f4f5f6] !shadow-none [&_button]:!px-3")}
-                  {styled ? (
+                  {styled && !asked ? (
                     <StyledLooks {...styledProps} layout="column" className="flex-1" />
                   ) : (
                     <OutfitPicks {...picksProps} layout="column" className="flex min-h-0 flex-1" />
@@ -1549,7 +1580,7 @@ export default function StudioPage() {
               {sidePicks && themeForm("studio-theme-phone", true, "mb-2 md:hidden !bg-[#f4f5f6] !shadow-none [&_input]:!py-0 [&_input]:!leading-5 [&_button]:!py-1 [&_button]:!text-[11.5px] [&_button]:!px-3 [&_svg]:!h-3.5 [&_svg]:!w-3.5")}
               {/* Phones: the top 3 picks just above Try On (one swipe, one tap, then Try On). */}
               {sidePicks &&
-                (styled ? <StyledLooks {...styledProps} layout="small" className="mb-3 md:hidden" /> : <OutfitPicks {...picksProps} size="small" className="mb-3 md:hidden" />)}
+                (styled && !asked ? <StyledLooks {...styledProps} layout="small" className="mb-3 md:hidden" /> : <OutfitPicks {...picksProps} size="small" className="mb-3 md:hidden" />)}
               {/* A Style it idea on show: its styling direction, in a line. */}
               {(() => {
                 const idea = ideas.find((o) => o.id === look.outfitId);
@@ -1835,7 +1866,7 @@ export default function StudioPage() {
         </div>
         <div className={`mt-8 ${sidePicks ? "hidden" : ""}`}>
           {/* The top 3 picks, below the mirror on phones: the last Style it ideas, or three free outfits (Style it with no theme makes new ones). */}
-          {styled ? <StyledLooks {...styledProps} /> : <OutfitPicks {...picksProps} />}
+          {styled && !asked ? <StyledLooks {...styledProps} /> : <OutfitPicks {...picksProps} />}
         </div>
         {mirrorMode &&
           createPortal(
