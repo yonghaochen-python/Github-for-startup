@@ -243,7 +243,11 @@ function describe(look: Judged): { name: string; line: string } {
     case "contrast":
       return { name: "The contrast", line: light && dark && light !== dark ? `${cap(light)} against ${dark}, sharp and clean.` : "Light against dark, sharp and clean." };
     case "statement":
-      return { name: `A note of ${shortColor(colorful)}`, line: `The ${shortColor(colorful)} ${noun(colorful)} lifts quiet neutrals.` };
+      // "The coral pants lift…", "The sage jacket lifts…".
+      return {
+        name: `A note of ${shortColor(colorful)}`,
+        line: `The ${shortColor(colorful)} ${noun(colorful)} ${/(pants|jeans|trousers|shorts|boots|sneakers|loafers|heels|sandals|leggings)$/.test(noun(colorful)) ? "lift" : "lifts"} quiet neutrals.`,
+      };
     case "polished":
       return { name: "Polished", line: `${cap(a)} ${noun(top)} with ${b} ${noun(bottom ?? outer)}, ready for a day out.`.replace(/\s+/g, " ") };
     case "offduty":
@@ -255,6 +259,19 @@ function describe(look: Judged): { name: string; line: string } {
     default:
       return { name: "Something different", line: `${cap(a)} with ${b}: a little unexpected.` };
   }
+}
+
+/* ---------- one outfit, judged and named (the Planner, saved days) ---------- */
+
+/** How strong an outfit is (0–1) and its direction, by the same judgment as the looks below. */
+export function rateLook(items: Piece[], weight: (p: Piece) => number = () => 1): { score: number; direction: Direction } {
+  const j = judge(items, weight, new Set());
+  return { score: j.score, direction: j.direction };
+}
+
+/** A name and one line for an outfit (e.g. a Planner day): what it is, in a few words. Same every time for the same pieces. */
+export function nameLook(items: Piece[]): { name: string; line: string } {
+  return describe(judge(items, () => 1, new Set()));
 }
 
 /* ---------- choosing the looks ---------- */

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { styleProfileFor } from "@/lib/studioReports";
 import { personalColors } from "@/lib/personalPalette";
+import { leanFrom, leanWeight } from "@/lib/styleLean";
 import { styleChoicesFor } from "@/lib/styleChoices";
 import { neighborMonths, readDays, type PlanDays, type PlanPiece, type PlanTaste } from "@/lib/planOutfits";
 
@@ -35,9 +36,12 @@ export async function tasteFor(userId: string): Promise<PlanTaste> {
   // Their colors with their own ♥ / ✕ applied (theirs always win).
   const { wear, avoid } = personalColors(profile, choices);
   const palette = { wear, avoid };
-  if (!profile) return { palette: wear.length ? palette : null, style: null };
+  // The whole profile and their own choices, as a weight per piece (the same lean as Studio's picks).
+  const lean = leanFrom(profile, choices);
+  const weight = lean ? (leanWeight(lean) as (p: object) => number) : undefined;
+  if (!profile) return { palette: wear.length ? palette : null, style: null, weight };
   const style = profile.style ? `${profile.style.direction} ${profile.style.keywords.join(" ")} ${profile.style.aesthetic}` : null;
-  return { palette: palette.wear.length ? palette : null, style };
+  return { palette: palette.wear.length ? palette : null, style, weight };
 }
 
 export async function readMonth(userId: string, month: string, closetIds?: Set<string>): Promise<PlanDays | null> {

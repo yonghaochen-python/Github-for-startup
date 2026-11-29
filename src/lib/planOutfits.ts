@@ -2,12 +2,15 @@ import type { ClothingItem } from "@/components/OutfitCard";
 import { shuffleOutfit } from "@/lib/shuffleOutfit";
 import { paletteWeight } from "@/lib/colorMatch";
 import type { Swatch } from "@/lib/studioModules";
+import { rateLook, type Piece as StylePiece } from "@/lib/stylingBrain";
 
 /**
  * The Planner's outfit maker: free, on the server, no AI. It builds each day from the person's own closet with the
  * same layering rules as Studio's picks, leaning toward pieces that suit the season (their season and warmth
  * tags), their colors and their style (when they have a Style Profile), and rotating pieces so the whole closet
- * gets worn. The same complete outfit never repeats within a Monday–Sunday week while another combination exists.
+ * gets worn. Many sensible outfits are made for the day and judged by the styling brain (lib/stylingBrain: color
+ * story, shape, texture, setting, taste); one of the strongest is chosen, so a Swap still brings something new.
+ * The same complete outfit never repeats within a Monday–Sunday week while another combination exists.
  */
 
 /** A closet piece with the details the Planner reads (all saved when the piece was added). */
@@ -22,6 +25,8 @@ export type PlanTaste = {
   palette: { wear: Swatch[]; avoid: Swatch[] } | null;
   /** Their style direction and keywords, in words (from the Style Profile). */
   style: string | null;
+  /** How much each piece suits them: their colors, Style report and own ♥ / ✕ (lib/styleLean), when known. */
+  weight?: (piece: ClothingItem) => number;
 };
 
 /** "2026-11" → its dates, "2026-11-01" … "2026-11-30". */
@@ -162,7 +167,7 @@ export function outfitFor(
   const climate = climateOf(date);
   const weight = (i: ClothingItem) => {
     const p = i as PlanPiece;
-    const color = taste.palette?.wear.length ? paletteWeight(p.color, taste.palette) : 1;
+    const color = taste.weight ? taste.weight(p) : taste.palette?.wear.length ? paletteWeight(p.color, taste.palette) : 1;
     return seasonFit(p, season) * color * formalityFit(p, taste.style) / (1 + (uses.get(p.id) ?? 0) * 0.7);
   };
   const legwear = closet.filter(isLegwear);
@@ -190,12 +195,29 @@ export function outfitFor(
   };
 
   let repeat: string[] = [];
-  for (let tries = 0; tries < 120; tries++) {
+  // Several sensible, new outfits for the day, judged like a stylist would; then one of the strongest (a little
+  // chance among the top few, so a Swap or the next day isn't always the same "best").
+  const found = new Map<string, { ids: string[]; score: number }>();
+  // Pieces already in the week's other outfits (and the one being swapped): repeating them counts against a look,
+  // so the week and each Swap bring something different (shoes count half: closets have few).
+  const recent = new Set([...avoid].flatMap((key) => key.split(",")));
+  const shoeIds = new Set(closet.filter((p) => p.layeringRole === "shoes").map((p) => p.id));
+  const freshness = (ids: string[]) => Math.max(0.4, 1 - ids.reduce((n, id) => n + (recent.has(id) ? (shoeIds.has(id) ? 0.5 : 1) : 0), 0) * 0.15);
+  for (let tries = 0; tries < 160 && found.size < 24; tries++) {
     const outfit = attempt(suited);
     if (outfit.length < 2 || !suits(outfit, climate, suited)) continue;
     const ids = outfit.map((p) => p.id);
-    if (!avoid.has(outfitKey(ids))) return { items: ids, ranOut: false };
-    if (!repeat.length) repeat = ids;
+    const key = outfitKey(ids);
+    if (avoid.has(key)) {
+      if (!repeat.length) repeat = ids;
+      continue;
+    }
+    if (!found.has(key)) found.set(key, { ids, score: rateLook(outfit as StylePiece[], (taste.weight ?? (() => 1)) as (p: StylePiece) => number).score * freshness(ids) });
+  }
+  if (found.size) {
+    const top = [...found.values()].sort((a, b) => b.score - a.score).slice(0, 3);
+    const roll = Math.random();
+    return { items: (roll < 0.6 ? top[0] : roll < 0.85 ? (top[1] ?? top[0]) : (top[2] ?? top[0])).ids, ranOut: false };
   }
   if (repeat.length) return { items: repeat, ranOut: true };
   // Nothing in the closet suits the month: the closest the whole closet allows.

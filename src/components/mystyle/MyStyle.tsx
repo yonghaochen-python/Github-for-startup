@@ -1,5 +1,6 @@
 "use client";
 
+import { nameLook, type Piece as StylePiece } from "@/lib/stylingBrain";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DayFlatLay } from "@/components/planner/DayFlatLay";
@@ -172,7 +173,20 @@ function TodayOutfit({ closet }: { closet: ClothingItem[] }) {
           <p className="text-[11px] font-semibold uppercase tracking-[1.8px] text-[#5d6874]">Today</p>
           {pieces.length > 0 ? (
             <>
-              <p className="text-[13px] text-[#4f5b66]">{pieces.map((p) => p.description.split(/[,;(]/)[0]).slice(0, 3).join(" · ")}</p>
+              {/* What the look is, in a few words (named on the device). */}
+              {pieces.length >= 2 ? (
+                (() => {
+                  const { name, line } = nameLook(pieces as StylePiece[]);
+                  return (
+                    <>
+                      <p className="font-display text-[20px] leading-tight text-[#121821]">{name}</p>
+                      <p className="text-[12.5px] leading-snug text-[#5d6874]">{line}</p>
+                    </>
+                  );
+                })()
+              ) : (
+                <p className="text-[13px] text-[#4f5b66]">{pieces.map((p) => p.description.split(/[,;(]/)[0]).slice(0, 3).join(" · ")}</p>
+              )}
               <button onClick={suggest} disabled={busy} className={`${btnSecondary} min-h-[44px]`}>
                 {busy ? "Finding one…" : "Swap"}
               </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { nameLook, type Piece as StylePiece } from "@/lib/stylingBrain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { ClothingItem } from "@/components/OutfitCard";
@@ -177,6 +178,16 @@ export function DayEditor({
                 <OutfitFlatLay pieces={pieces} emptyText="Pick pieces from your closet, or press Generate." />
               </div>
             </div>
+            {/* What the look is, in a few words (named by the styling brain on the device). */}
+            {pieces.length >= 2 && !replacing && (() => {
+              const { name, line } = nameLook(pieces as StylePiece[]);
+              return (
+                <div className="border-t border-black/[0.06] px-5 pt-3.5 sm:px-6">
+                  <p className="font-display text-[20px] leading-tight text-[#121821]">{name}</p>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-[#5d6874]">{line}</p>
+                </div>
+              );
+            })()}
             {replacing && (
               <div className="flex items-center gap-3 border-t border-black/[0.06] bg-[#121821] px-4 py-2.5 text-[12.5px] text-white">
                 <span className="flex-1">Pick a replacement.</span>
