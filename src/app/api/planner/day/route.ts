@@ -19,7 +19,15 @@ export async function POST(request: Request) {
   } catch (res) {
     return asResponse(res);
   }
-  const body = ((await request.json().catch(() => ({}))) ?? {}) as { date?: unknown; generate?: unknown; current?: unknown; items?: unknown; source?: unknown };
+  const body = ((await request.json().catch(() => ({}))) ?? {}) as {
+    date?: unknown;
+    generate?: unknown;
+    current?: unknown;
+    items?: unknown;
+    source?: unknown;
+    count?: unknown;
+    lock?: unknown;
+  };
   const date = typeof body.date === "string" ? body.date : "";
   if (!DATE_RE.test(date)) return NextResponse.json({ error: "Choose a day." }, { status: 400, headers: noStore });
   const month = date.slice(0, 7);
@@ -37,10 +45,24 @@ export async function POST(request: Request) {
     if (current.length) avoid.add(outfitKey(current));
     const uses = new Map<string, number>();
     for (const day of Object.values(plan)) for (const id of day.items) uses.set(id, (uses.get(id) ?? 0) + 1);
-    const made = outfitFor(date, closet, await tasteFor(user.id), uses, avoid);
-    if (!made.items.length) return NextResponse.json({ error: "Add more pieces to My Closet first." }, { status: 400, headers: noStore });
+    // Up to three different looks (count), each new to the week and to the others; around a locked piece (lock).
+    const count = typeof body.count === "number" ? Math.max(1, Math.min(3, Math.round(body.count))) : 1;
+    const lock = typeof body.lock === "string" && ids.has(body.lock) ? body.lock : null;
+    const taste = await tasteFor(user.id);
+    const options: string[][] = [];
+    let ranOut = false;
+    for (let i = 0; i < count; i++) {
+      const made = outfitFor(date, closet, taste, uses, avoid, lock);
+      if (!made.items.length) break;
+      ranOut ||= made.ranOut;
+      if (options.some((o) => outfitKey(o) === outfitKey(made.items))) break;
+      options.push(made.items);
+      avoid.add(outfitKey(made.items));
+      for (const id of made.items) uses.set(id, (uses.get(id) ?? 0) + 1);
+    }
+    if (!options.length) return NextResponse.json({ error: "Add more pieces to My Closet first." }, { status: 400, headers: noStore });
     await track(user.id, "planner_generated");
-    return NextResponse.json({ items: made.items, ranOut: made.ranOut }, { headers: noStore });
+    return NextResponse.json({ items: options[0], options, ranOut }, { headers: noStore });
   }
 
   const items = listOf(body.items);

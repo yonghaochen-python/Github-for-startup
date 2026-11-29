@@ -274,6 +274,17 @@ export function nameLook(items: Piece[]): { name: string; line: string } {
   return describe(judge(items, () => 1, new Set()));
 }
 
+/** Names for several looks shown together, never the same name twice (a repeat is named by its colors). */
+export function nameLooks(looks: Piece[][]): { name: string; line: string }[] {
+  const used = new Set<string>();
+  return looks.map((items) => {
+    const d = nameLook(items);
+    const name = used.has(d.name) ? cap(d.line.split(/[,:.]/)[0].replace(/^The /, "")) : d.name;
+    used.add(name);
+    return { name, line: d.line };
+  });
+}
+
 /* ---------- choosing the looks ---------- */
 
 /**
@@ -328,7 +339,8 @@ export function styleLooks(closet: Piece[], options: Options = {}): Look[] {
   return chosen.map((j) => {
     const described = describe(j);
     const line = described.line;
-    const name = used.has(described.name) ? `${described.name}, again` : described.name;
+    // Two looks with the same kind of name: the second is named by its colors ("Cream against black").
+    const name = used.has(described.name) ? cap(described.line.split(/[,:.]/)[0].replace(/^The /, "")) : described.name;
     used.add(name);
     return { key: j.key, items: j.items, direction: j.direction, name, line, score: Math.round(j.score * 100) / 100 };
   });

@@ -161,8 +161,11 @@ export function outfitFor(
   closet: PlanPiece[],
   taste: PlanTaste,
   uses: Map<string, number>,
-  avoid: Set<string>
+  avoid: Set<string>,
+  /** A piece every outfit keeps (Style this piece): it's worn whatever the month, the rest is built around it. */
+  lockedId: string | null = null
 ): { items: string[]; ranOut: boolean } {
+  const locked = lockedId ? (closet.find((p) => p.id === lockedId) ?? null) : null;
   const season = seasonOf(date);
   const climate = climateOf(date);
   const weight = (i: ClothingItem) => {
@@ -184,6 +187,16 @@ export function outfitFor(
   /** One try: a picked outfit, finished for the month (a warm layer when it's needed, tights under bare legs). */
   const attempt = (pool: PlanPiece[]): PlanPiece[] => {
     const outfit = shuffleOutfit(pool, [], weight, OUTER[climate]) as PlanPiece[];
+    // The locked piece takes the place of whatever it replaces (its own kind; a dress replaces top and bottom).
+    if (locked && !outfit.includes(locked)) {
+      const role = locked.layeringRole;
+      const clash = (p: PlanPiece) =>
+        p.layeringRole === role ||
+        (role === "one_piece" && (p.layeringRole === "bottom" || p.layeringRole === "base_layer")) ||
+        (role === "bottom" && p.layeringRole === "one_piece") ||
+        ((role === "base_layer" || role === "mid_layer") && p.layeringRole === "one_piece");
+      outfit.splice(0, outfit.length, ...outfit.filter((p) => !clash(p)), locked);
+    }
     const bare = outfit.some(isBareLegs);
     const needsLayer = climate === "cold" || (climate === "cool" && (bare || !outfit.some((p) => p.layeringRole === "mid_layer" && warmthOf(p) !== "low")));
     if (needsLayer && !outfit.some(isWarmOuter) && warmOuters.length) {
@@ -191,6 +204,11 @@ export function outfitFor(
       outfit.splice(0, outfit.length, ...outfit.filter((p) => p.layeringRole !== "outer_layer"), coat);
     }
     if (bare && legwear.length && (climate === "cold" || climate === "cool")) outfit.push(pickFrom(legwear));
+    // No coat over something already bulky (a poncho or a puffer-like knit), except when the cold calls for one.
+    if (climate !== "cold" && outfit.some((p) => p.layeringRole === "mid_layer" && /poncho|puffer|cape/.test(text(p)))) {
+      const keep = outfit.filter((p) => p.layeringRole !== "outer_layer" || p === locked);
+      outfit.splice(0, outfit.length, ...keep);
+    }
     return outfit;
   };
 
