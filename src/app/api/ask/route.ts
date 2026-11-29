@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     await track(user.id, "ask_used");
     await track(user.id, "ai_cost_ask", { costMicros: answer.meter.costMicros });
     return NextResponse.json(
-      { reply: answer.reply, pieceIds: answer.pieceIds, left: allowance.left === null ? null : allowance.left - 1 },
+      { reply: answer.reply, pieceIds: answer.pieceIds, outfits: answer.outfits, left: allowance.left === null ? null : allowance.left - 1 },
       { headers: noStore }
     );
   } catch (err) {

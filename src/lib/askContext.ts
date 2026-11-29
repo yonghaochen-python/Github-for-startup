@@ -4,6 +4,8 @@
  */
 let outfit: string[] = [];
 export const WEAR_EVENT = "virm:wear-piece";
+/** A whole look (closet piece ids) put on the mirror, without trying it on (free). */
+export const WEAR_LOOK_EVENT = "virm:wear-look";
 
 export const setAskOutfit = (ids: string[]) => {
   outfit = ids.filter((id) => !id.startsWith("shop-"));

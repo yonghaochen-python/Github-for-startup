@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { SparkleIcon } from "@/components/Icons";
-import { askMirror, askOutfit, WEAR_EVENT } from "@/lib/askContext";
+import { askMirror, askOutfit, WEAR_EVENT, WEAR_LOOK_EVENT } from "@/lib/askContext";
 
-type Turn = { role: "user" | "assistant"; text: string; pieceIds?: string[] };
+type Turn = { role: "user" | "assistant"; text: string; pieceIds?: string[]; outfits?: { name: string; line: string; itemIds: string[] }[] };
 type Piece = { id: string; imageUrl: string; description: string };
 
 const STARTERS = ["What colors suit me best?", "What top goes with black pants?", "Is my outfit good for a dinner date?"];
@@ -101,15 +101,25 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
         mirror: pathname === "/studio" ? askMirror() : null,
       }),
     }).catch(() => null);
-    const data = res ? ((await res.json().catch(() => ({}))) as { reply?: string; pieceIds?: string[]; left?: number | null; error?: string }) : {};
+    const data = res
+      ? ((await res.json().catch(() => ({}))) as { reply?: string; pieceIds?: string[]; outfits?: Turn["outfits"]; left?: number | null; error?: string })
+      : {};
     if (res?.ok && data.reply) {
-      setTurns([...next, { role: "assistant", text: data.reply, pieceIds: data.pieceIds ?? [] }]);
+      // With outfits, they show the pieces; the single pieces are only for answers without them.
+      const outfits = data.outfits ?? [];
+      setTurns([...next, { role: "assistant", text: data.reply, pieceIds: outfits.length ? [] : (data.pieceIds ?? []), outfits }]);
       if (data.left !== undefined) setLeft(data.left);
       setUsePhoto(false);
     } else {
       setError(data.error ?? "Couldn't answer right now. Please try again.");
     }
     setBusy(false);
+  }
+
+  /** Wears a whole suggested look on the mirror (free: no try-on until they press Try On). */
+  function wearLook(ids: string[]) {
+    if (pathname === "/studio") window.dispatchEvent(new CustomEvent(WEAR_LOOK_EVENT, { detail: ids }));
+    else router.push(`/studio?items=${ids.map(encodeURIComponent).join(",")}`);
   }
 
   function wear(id: string) {
@@ -164,6 +174,28 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
           ) : (
             <div key={i} className="max-w-[92%]">
               <p className={`whitespace-pre-line rounded-[18px] rounded-bl-[6px] px-3.5 py-2.5 text-[13.5px] leading-relaxed ${t.them}`}>{turn.text}</p>
+              {/* Outfits: each look's pieces in a row, its name and line; tap to wear it on the mirror. */}
+              {!!turn.outfits?.length && (
+                <ul className="mt-2 flex flex-col gap-2">
+                  {turn.outfits.map((o) => (
+                    <li key={o.itemIds.join()}>
+                      <button onClick={() => wearLook(o.itemIds)} className={`block w-full rounded-[16px] p-2.5 text-left ${onDark ? "bg-white/10" : "bg-white shadow-[inset_0_0_0_1px_rgba(18,24,33,0.08)]"}`}>
+                        <span className="flex gap-1.5 overflow-hidden">
+                          {o.itemIds.map((id) => {
+                            const p = closet.get(id);
+                            return p ? (
+                              // eslint-disable-next-line @next/next/no-img-element -- the person's own closet piece
+                              <img key={id} src={p.imageUrl} alt={p.description} className="h-14 w-14 shrink-0 rounded-[10px] bg-white object-contain p-0.5" />
+                            ) : null;
+                          })}
+                        </span>
+                        <span className={`mt-1.5 block font-display text-[15px] leading-tight ${onDark ? "text-white" : "text-[#121821]"}`}>{o.name}</span>
+                        {o.line && <span className={`block text-[11.5px] leading-snug ${onDark ? "text-white/70" : "text-[#5d6874]"}`}>{o.line}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {!!turn.pieceIds?.length && (
                 <ul className="mt-2 flex gap-2 overflow-x-auto pb-1">
                   {turn.pieceIds.map((id) => {

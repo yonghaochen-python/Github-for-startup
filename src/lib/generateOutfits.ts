@@ -1,3 +1,4 @@
+import { STYLING_PRINCIPLES } from "@/lib/stylingPrinciples";
 import { addUsage, anthropic, OUTFIT_MODEL, firstText, type AiMeter } from "@/lib/anthropic";
 import type { ClothingItem } from "@/generated/prisma/client";
 
@@ -16,12 +17,13 @@ const OUTFITS_SCHEMA = {
             minItems: 1,
             description: "IDs of closet items that make up this outfit's layers (at least two)",
           },
+          name: { type: "string", description: "2 to 4 words that describe this look (e.g. 'The contrast', 'Tonal cream'); never 'best' or a ranking" },
           rationale: {
             type: "string",
-            description: "One or two sentences on why these items and layers work together",
+            description: "One short line (under 15 words): the styling idea of this look",
           },
         },
-        required: ["itemIds", "rationale"],
+        required: ["itemIds", "name", "rationale"],
         additionalProperties: false,
       },
     },
@@ -41,6 +43,8 @@ const RATIONALE_SCHEMA = {
 
 export type GeneratedOutfit = {
   itemIds: string[];
+  /** Newer answers: a few words that describe the look (shown as its name). */
+  name?: string;
   rationale: string;
 };
 
@@ -203,6 +207,8 @@ export async function generateOutfitsFromCloset(
               "one outfit with just a base layer, and another that adds a mid layer or an outer layer — rather",
               "than all 3 outfits using the identical layer structure.",
               "If the closet doesn't have enough variety for 3 truly distinct outfits, it's fine to reuse an item across outfits.",
+              "",
+              STYLING_PRINCIPLES,
               "",
               describeRequest(request),
             ].join("\n"),

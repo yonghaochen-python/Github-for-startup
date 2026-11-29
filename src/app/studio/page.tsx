@@ -16,7 +16,7 @@ import { SaveToggle } from "@/components/SaveToggle";
 import { useToast } from "@/components/Toast";
 import { CameraIcon, MirrorIcon, SearchIcon, SparkleIcon } from "@/components/Icons";
 import { AskChat } from "@/components/AskVirm";
-import { setAskMirror, setAskOutfit, WEAR_EVENT } from "@/lib/askContext";
+import { askMirror, askOutfit, setAskMirror, setAskOutfit, WEAR_EVENT, WEAR_LOOK_EVENT } from "@/lib/askContext";
 import { ErrorNote, PageShell, btnPrimary, btnSecondary, mirrorFrame } from "@/components/ui";
 import { OutfitFlatLay } from "@/components/OutfitFlatLay";
 import { MirrorPieces } from "@/components/MirrorPieces";
@@ -71,6 +71,16 @@ const TABS = [
 /** The Shopping catalog as Studio pieces (only pieces whose picture works for try-on). */
 
 const MAX_THEME = 120;
+
+/**
+ * The "Ask Virm…" line: a question goes to Ask Virm (a stylist's answer, with outfits), anything else is a theme for
+ * Style it ("date night", "quiet luxury"). Questions end in "?", start like one, or talk about their own pieces.
+ */
+const isQuestion = (text: string) =>
+  /\?\s*$/.test(text) ||
+  /^(what|how|is|are|does|do|can|could|should|would|which|why|when|where|will|help|tell|any|i |i'm|im )/i.test(text) ||
+  /\b(my|me|i)\b/i.test(text) ||
+  /goes with|go with|wear with|match/i.test(text);
 
 const STATUS_STEPS = ["Getting your outfit ready…", "Creating your try-on…", "Usually takes 10–20 seconds…", "Almost done…"];
 
@@ -310,6 +320,10 @@ export default function StudioPage() {
   const [ideas, setIdeas] = useState<Outfit[]>([]);
   // The ideas came from a search made before (same search, same closet): shown free, with New ideas to ask again.
   const [ideasSaved, setIdeasSaved] = useState(false);
+  // The theme those ideas were made for (their title); each idea has its own name.
+  const [ideasTheme, setIdeasTheme] = useState<string | null>(null);
+  // A question asked on the "Ask Virm…" line: the answer, and its outfits as cards (closet pieces).
+  const [asked, setAsked] = useState<{ question: string; reply: string; outfits: Outfit[] } | null>(null);
   // When there are no Style it ideas: three free outfits from the closet, shown as the top picks.
   const [shuffled, setShuffled] = useState<Outfit[]>([]);
 
@@ -717,6 +731,8 @@ export default function StudioPage() {
     const typed = (chosen ?? theme).trim();
     // Nothing typed: three new free picks from the closet, made on the device (instant, unlimited).
     if (!typed && !fresh) return shuffle();
+    // A question: Ask Virm answers (with outfits when that's the answer). Counted as an Ask Virm question.
+    if (typed && !fresh && isQuestion(typed)) return askLine(typed);
     setError(null);
     setStyling(true);
     try {
@@ -728,6 +744,9 @@ export default function StudioPage() {
       const data = (await res.json().catch(() => ({}))) as { error?: string; outfits?: Outfit[]; saved?: boolean };
       if (!res.ok || !data.outfits?.length) throw new Error(data.error ?? "Couldn't style that right now.");
       setIdeasSaved(Boolean(data.saved));
+      setIdeasTheme(typed || ideasTheme || "Everyday");
+      setAsked(null);
+      setStyled(null);
       setIdeas(data.outfits);
       try {
         localStorage.setItem(PICKS_KEY, JSON.stringify(data.outfits.slice(0, 3).map((o) => o.id)));
@@ -749,6 +768,35 @@ export default function StudioPage() {
     shuffle(exploring);
   }
 
+  /** A question on the "Ask Virm…" line: the stylist's answer, and its outfits as cards to wear. */
+  async function askLine(question: string) {
+    setError(null);
+    setStyling(true);
+    try {
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ turns: [{ role: "user", text: question.slice(0, 500) }], outfit: askOutfit(), mirror: askMirror() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { reply?: string; outfits?: { name: string; line: string; itemIds: string[] }[]; error?: string };
+      if (!res.ok || !data.reply) throw new Error(data.error ?? "Couldn't answer right now. Please try again.");
+      const byId = new Map((closet ?? []).map((c) => [c.id, c]));
+      const outfits: Outfit[] = (data.outfits ?? []).flatMap((o) => {
+        const items = o.itemIds.flatMap((id) => byId.get(id) ?? []);
+        return items.length >= 2
+          ? [{ id: `ask-${items.map((i) => i.id).join(",")}`, rationale: o.line, isFavorite: false, occasion: o.name, layers: items.map((i) => ({ role: i.layeringRole, items: [i] })) }]
+          : [];
+      });
+      setStyled(null);
+      setAsked({ question, reply: data.reply, outfits });
+      requestAnimationFrame(() => document.querySelector('[aria-label="Top picks"]')?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't answer right now. Please try again.");
+    } finally {
+      setStyling(false);
+    }
+  }
+
   /** Style it with no theme: three new free picks from the closet, made on the device (instant, unlimited). */
   function shuffle(exploring = explore) {
     if (!closet?.length) return setError("Add a few pieces to your closet first.");
@@ -759,6 +807,7 @@ export default function StudioPage() {
     if (!next.length) return setError("Add a few more pieces to make outfits.");
     setError(null);
     setIdeas([]);
+    setAsked(null);
     setShuffled(next);
     try {
       localStorage.removeItem(PICKS_KEY);
@@ -892,19 +941,29 @@ export default function StudioPage() {
   // On wider screens the picks sit beside the photo in the mirror; otherwise (phones, Live, no photo) below it.
   const sidePicks = mode !== "live" && !outfitOnly && !changingPhoto && hasPhoto;
   // The top 3 picks: the last Style it ideas, or three free outfits (Style it with no theme makes new ones).
+  const onShow = asked ? asked.outfits : ideas.length ? ideas : shuffled;
   const picksProps = {
-    picks: ideas.length ? ideas : shuffled,
-    activeId: ideas.length ? look.outfitId : (shuffled.find((p) => sameIds(p.layers.flatMap((l) => l.items).map((i) => i.id), pieces.map((i) => i.id)))?.id ?? null),
-    title: ideas.length
-      ? ideas[0].occasion
-        ? `${ideas[0].occasion.charAt(0).toUpperCase()}${ideas[0].occasion.slice(1)} picks`
+    picks: onShow,
+    activeId:
+      ideas.length && !asked ? look.outfitId : (onShow.find((p) => sameIds(p.layers.flatMap((l) => l.items).map((i) => i.id), pieces.map((i) => i.id)))?.id ?? null),
+    // An answer to a question: its reply, above its outfits.
+    lead: asked?.reply,
+    title: asked
+      ? asked.question
+      : ideas.length
+      ? ideasTheme
+        ? `${ideasTheme.charAt(0).toUpperCase()}${ideasTheme.slice(1)}`
         : "Picks for you"
       : explore
         ? "Something new"
         : lean
           ? "Picks for you"
           : "Picks",
-    note: (
+    note: asked ? (
+      <button onClick={() => setAsked(null)} aria-label="Close this answer" className="ml-auto shrink-0 px-1 text-[13px] text-[#5d6874] hover:text-[#121821]">
+        ✕
+      </button>
+    ) : (
       <>
         {ideas.length > 0 && ideasSaved && (
           <button onClick={() => styleTheme(undefined, true)} disabled={styling} className="text-[12px] font-semibold text-[#121821] underline underline-offset-4">
@@ -932,7 +991,8 @@ export default function StudioPage() {
       </>
     ),
     onPick: (pick: Outfit) => {
-      if (pick.id.startsWith("pick-")) {
+      // Free picks and answers' outfits are pieces, not saved outfits.
+      if (pick.id.startsWith("pick-") || pick.id.startsWith("ask-")) {
         rememberShown(null);
         setPieces(pick.layers.flatMap((l) => l.items));
         setLook(EMPTY_LOOK);
@@ -983,17 +1043,17 @@ export default function StudioPage() {
     <form onSubmit={styleTheme} data-tip={tip ? "studio-theme" : undefined} className={`pill-field flex min-w-0 flex-1 basis-[190px] ${className} items-center gap-1.5 rounded-full bg-white p-0.5 pl-3 md:max-w-[480px] md:gap-2 md:p-1 md:pl-4 shadow-[0_1px_0_rgba(18,24,33,0.03),0_14px_36px_rgba(18,30,45,0.06)]`}>
       <SearchIcon className="h-4 w-4 shrink-0 text-[#5d6874] md:h-[18px] md:w-[18px]" />
       <label htmlFor={id} className="sr-only">
-        Theme
+        Ask Virm: a theme, a mood, or a question
       </label>
       <input
         id={id}
         value={theme}
         onChange={(e) => setTheme(e.target.value.slice(0, MAX_THEME))}
-        placeholder="A theme…"
+        placeholder="Ask Virm…"
         className="min-w-0 flex-1 bg-transparent py-1.5 text-[12px] md:py-1 md:text-[13px] text-[#121821] outline-none placeholder:text-[#5d6874]"
       />
       <button type="submit" disabled={styling} className={`${btnPrimary} shrink-0 max-md:min-h-0! max-md:px-3.5! max-md:py-1.5! max-md:text-[12.5px]! md:min-h-[34px]! md:px-4! md:py-1! md:text-[12.5px]!`}>
-        {styling ? "Styling…" : "Style it"}
+        {styling ? "…" : "Ask"}
       </button>
     </form>
   );
@@ -1086,6 +1146,26 @@ export default function StudioPage() {
     const onWear = (e: Event) => wearAndTry.current(String((e as CustomEvent<string>).detail));
     window.addEventListener(WEAR_EVENT, onWear);
     return () => window.removeEventListener(WEAR_EVENT, onWear);
+  }, []);
+  // A whole look suggested by Ask Virm (the ✦ chat): onto the mirror, not tried on (free).
+  const wearLookNow = useRef((ids: string[]) => void ids);
+  useEffect(() => {
+    wearLookNow.current = (ids: string[]) => {
+      const byId = new Map((closet ?? []).map((c) => [c.id, c]));
+      const items = ids.flatMap((id) => byId.get(id) ?? []);
+      if (items.length < 2) return;
+      if (lockedId && !ids.includes(lockedId)) setStyled(null);
+      rememberShown(null);
+      setPieces(items);
+      setLook(EMPTY_LOOK);
+      setResult(null);
+      showMirror();
+    };
+  });
+  useEffect(() => {
+    const onWearLook = (e: Event) => wearLookNow.current(((e as CustomEvent<string[]>).detail ?? []).map(String));
+    window.addEventListener(WEAR_LOOK_EVENT, onWearLook);
+    return () => window.removeEventListener(WEAR_LOOK_EVENT, onWearLook);
   }, []);
   const askedToWear = useRef(searchParams.get("wear"));
   useEffect(() => {

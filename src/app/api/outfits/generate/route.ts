@@ -170,8 +170,9 @@ export async function POST(request: Request) {
       prisma.outfit.create({
         data: {
           userId: user.id,
-          rationale: outfit.rationale,
-          occasion: outfitRequest.occasion,
+          rationale: outfit.rationale.slice(0, 300),
+          // The look's own name ("The contrast") when the AI gave one; else the search, as before.
+          occasion: outfit.name?.trim().slice(0, 40) || outfitRequest.occasion,
           weather: outfitRequest.weather,
           style: outfitRequest.style,
           items: { create: outfit.itemIds.map((itemId) => ({ itemId })) },

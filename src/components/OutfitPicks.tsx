@@ -14,6 +14,7 @@ export function OutfitPicks({
   activeId,
   title,
   note,
+  lead,
   onPick,
   layout = "row",
   size = "large",
@@ -25,6 +26,8 @@ export function OutfitPicks({
   title: string;
   /** A small line or action beside the title (e.g. For you | Explore, or New ideas). */
   note?: React.ReactNode;
+  /** A short answer above the looks (Ask Virm's reply to a question). */
+  lead?: string;
   onPick: (outfit: Outfit) => void;
   /** "row": three cards side by side (below the mirror). "column": stacked small, beside the photo in the mirror. */
   layout?: "row" | "column";
@@ -32,7 +35,8 @@ export function OutfitPicks({
   size?: "large" | "small";
   className?: string;
 }) {
-  if (!picks.length) return null;
+  if (!picks.length && !lead) return null;
+  const leadLine = lead ? <p className="mb-3 whitespace-pre-line text-[13px] leading-relaxed text-[#2b3540]">{lead}</p> : null;
   // A name only when the looks have their own (a Style it search gives all three the same label: the line says more).
   const names = new Set(picks.slice(0, 3).map((p) => p.occasion ?? ""));
   const ownNames = names.size > 1;
@@ -54,6 +58,7 @@ export function OutfitPicks({
           <h2 className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#5d6874]">{title}</h2>
           {note}
         </div>
+        {leadLine}
         <ul className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {picks.slice(0, 3).map((pick) => {
             const active = pick.id === activeId;
@@ -86,6 +91,7 @@ export function OutfitPicks({
         )}
         {note}
       </div>
+      {leadLine}
       <ul
         className={
           small
