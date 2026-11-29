@@ -22,13 +22,18 @@ const shortName = (d: string) => d.split(/[,;(]/)[0].trim();
 
 /**
  * The mirror's pieces down the left: 01, 02, 03… with a picture, a short name and the category. Tapping one shows
- * Replace (pick another from the closet in its place) and Remove. Changing pieces never calls the AI.
+ * Replace (pick another from the closet in its place), Remove and ✦ Style this (looks built around it, on the device).
+ * The piece being styled around is locked: it stays in the look while the others change. Changing pieces never calls
+ * the AI.
  */
 export function MirrorPieces({
   pieces,
   replacing,
   onReplace,
   onRemove,
+  onStyle,
+  lockedId = null,
+  onUnlock,
   className = "",
 }: {
   pieces: ClothingItem[];
@@ -36,6 +41,11 @@ export function MirrorPieces({
   replacing: string | null;
   onReplace: (piece: ClothingItem) => void;
   onRemove: (piece: ClothingItem) => void;
+  /** ✦ Style this: looks built around this piece. */
+  onStyle?: (piece: ClothingItem) => void;
+  /** The piece the looks are built around: it can't be replaced or removed until it's unlocked. */
+  lockedId?: string | null;
+  onUnlock?: () => void;
   className?: string;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -57,12 +67,16 @@ export function MirrorPieces({
       {sorted.map((p, i) => {
         const active = open === p.id;
         const swapping = replacing === p.id;
+        const locked = lockedId === p.id;
         return (
           <li key={p.id} className="relative animate-[piece-in_.28s_ease-out] motion-reduce:animate-none">
             <button
               onClick={() => {
-                // Phones: the piece itself is Replace (its ✕ removes it). Computers: show Replace / Remove.
-                if (window.matchMedia("(max-width: 767px)").matches) onReplace(p);
+                // Phones: the piece itself is Replace (its ✕ removes it). Computers: show Replace / Remove / Style this.
+                // The locked piece stays put: on phones a tap does nothing; on computers it shows Unlock.
+                if (window.matchMedia("(max-width: 767px)").matches) {
+                  if (!locked) onReplace(p);
+                }
                 else setOpen(active ? null : p.id);
               }}
               aria-expanded={active}
@@ -89,11 +103,32 @@ export function MirrorPieces({
               <span className="min-w-0 flex-1 max-md:hidden">
                 <span className="line-clamp-2 text-[12px] font-medium leading-snug text-[#121821]">{shortName(p.description)}</span>
                 <span className="mt-0.5 block text-[10px] uppercase tracking-[1.2px] text-[#5d6874]">
-                  {swapping ? "Replacing…" : p.id.startsWith("shop-") ? `Shop · ${CATEGORY[p.category] ?? p.category}` : CATEGORY[p.category] ?? p.category}
+                  {locked ? "Styling around" : swapping ? "Replacing…" : p.id.startsWith("shop-") ? `Shop · ${CATEGORY[p.category] ?? p.category}` : CATEGORY[p.category] ?? p.category}
                 </span>
               </span>
             </button>
+            {/* The locked piece: a small lock where its ✕ would be (phones), so it's clear it stays. */}
+            {locked && (
+              <span aria-label="Locked" className="absolute right-0.5 top-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-[#121821] text-white md:left-1 md:right-auto md:top-1 md:h-5 md:w-5">
+                <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+                  <rect x="5" y="11" width="14" height="9" rx="2" />
+                  <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                </svg>
+              </span>
+            )}
+            {/* Phones: ✦ on the top-left corner styles around this piece. */}
+            {onStyle && !locked && (
+              <button
+                onClick={() => onStyle(p)}
+                aria-label={`Style ${shortName(p.description)}`}
+                title="Style this"
+                className="absolute left-0.5 top-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-white text-[11px] text-[#121821] shadow-[0_1px_4px_rgba(18,24,33,0.22)] md:hidden"
+              >
+                ✦
+              </button>
+            )}
             {/* Phones: ✕ on the piece's top-right corner removes it in one tap. */}
+            {!locked && (
             <button
               onClick={() => onRemove(p)}
               aria-label={`Remove ${shortName(p.description)}`}
@@ -102,8 +137,22 @@ export function MirrorPieces({
             >
               ✕
             </button>
-            {active && (
+            )}
+            {active && locked && onUnlock && (
               <div className="mt-1 flex gap-1.5 pl-[26px] max-md:hidden">
+                <button
+                  onClick={() => {
+                    setOpen(null);
+                    onUnlock();
+                  }}
+                  className="flex items-center justify-center rounded-full bg-white px-3 py-1.5 text-[11.5px] font-semibold text-[#121821] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.14)]"
+                >
+                  Unlock
+                </button>
+              </div>
+            )}
+            {active && !locked && (
+              <div className="mt-1 flex flex-wrap gap-1.5 pl-[26px] max-md:hidden">
                 {/* Phones: the column is narrow, so two round icon buttons (⇄ replace, ✕ remove); computers: words. */}
                 <button
                   onClick={() => {
@@ -112,7 +161,7 @@ export function MirrorPieces({
                   }}
                   aria-label={`Replace ${shortName(p.description)}`}
                   title="Replace"
-                  className="flex items-center justify-center rounded-full bg-[#121821] text-[11.5px] font-semibold text-white max-md:h-8 max-md:w-8 md:px-3 md:py-1.5"
+                  className="flex items-center justify-center rounded-full bg-white text-[11.5px] font-semibold text-[#121821] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.14)] max-md:h-8 max-md:w-8 md:px-3 md:py-1.5"
                 >
                   <svg viewBox="0 0 24 24" className="h-4 w-4 md:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                     <path d="M7 7h11l-3-3M17 17H6l3 3" />
@@ -131,6 +180,19 @@ export function MirrorPieces({
                   <span aria-hidden className="text-[13px] md:hidden">✕</span>
                   <span className="max-md:hidden">Remove</span>
                 </button>
+                {onStyle && (
+                  <button
+                    onClick={() => {
+                      setOpen(null);
+                      onStyle(p);
+                    }}
+                    aria-label={`Style ${shortName(p.description)}`}
+                    title="Style this"
+                    className="flex items-center justify-center rounded-full bg-white px-3 py-1.5 text-[11.5px] font-semibold text-[#121821] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.14)]"
+                  >
+                    ✦ Style
+                  </button>
+                )}
               </div>
             )}
           </li>

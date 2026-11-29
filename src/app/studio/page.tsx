@@ -22,6 +22,8 @@ import { OutfitFlatLay } from "@/components/OutfitFlatLay";
 import { MirrorPieces } from "@/components/MirrorPieces";
 import { PersonPicture } from "@/components/PersonPicture";
 import { OutfitPicks } from "@/components/OutfitPicks";
+import { StyledLooks } from "@/components/StyledLooks";
+import { styleLooks, type Look as StyledLook, type Piece as StylePiece } from "@/lib/stylingBrain";
 import { freePicks } from "@/lib/freePicks";
 import { leanFrom, leanWeight, type Lean } from "@/lib/styleLean";
 import type { StyleChoices } from "@/lib/styleChoices";
@@ -158,6 +160,10 @@ export default function StudioPage() {
       })
       .catch(() => setPalette(null));
   }, []);
+  // Style this piece: looks built around one piece (made on the device, free). The piece stays locked in the look
+  // while the others change, until they close the looks or unlock it.
+  const [styled, setStyled] = useState<{ piece: ClothingItem; looks: StyledLook[]; seen: string[] } | null>(null);
+  const lockedId = styled?.piece.id ?? null;
   // "Explore": ideas that leave their profile out, for something different (remembered on this device).
   const [explore, setExploreState] = useState(() => {
     try {
@@ -523,15 +529,55 @@ export default function StudioPage() {
     if (out) setDrawer(false);
     setPieces((current) => {
       // Replacing: the chosen piece takes the old one's place (whatever its kind).
-      if (out && out !== item.id) return withPiece(current.filter((p) => p.id !== out), item);
-      return current.some((p) => p.id === item.id) ? current.filter((p) => p.id !== item.id) : withPiece(current, item);
+      const next =
+        out && out !== item.id
+          ? withPiece(current.filter((p) => p.id !== out), item)
+          : current.some((p) => p.id === item.id)
+            ? current.filter((p) => p.id !== item.id)
+            : withPiece(current, item);
+      // The piece being styled around stays: a change that would take it off isn't made.
+      return lockedId && current.some((p) => p.id === lockedId) && !next.some((p) => p.id === lockedId) ? current : next;
     });
     setResult(null);
+  }
+
+  /** The closet to style from (plus the piece itself, when it's from Shopping). */
+  const stylePool = (piece: ClothingItem): StylePiece[] => [...(closet ?? []), ...((closet ?? []).some((c) => c.id === piece.id) ? [] : [piece])] as StylePiece[];
+  const styleWeight = () => (lean && !explore ? (leanWeight(lean) as (p: StylePiece) => number) : undefined);
+
+  /** ✦ Style this: a few looks around this piece, in different directions (on the device, free). */
+  function styleAround(piece: ClothingItem) {
+    if (!closet) return;
+    const looks = styleLooks(stylePool(piece), { lockedId: piece.id, weight: styleWeight() });
+    setStyled({ piece, looks, seen: looks.map((l) => l.key) });
+    requestAnimationFrame(() => document.querySelector('[aria-label^="Styled around"]')?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }
+
+  /** Another direction: new looks around the same piece (none of the ones shown before, until they run out). */
+  function anotherDirection() {
+    if (!styled) return;
+    let looks = styleLooks(stylePool(styled.piece), { lockedId: styled.piece.id, weight: styleWeight(), exclude: styled.seen });
+    let seen = [...styled.seen, ...looks.map((l) => l.key)];
+    if (!looks.length) {
+      looks = styleLooks(stylePool(styled.piece), { lockedId: styled.piece.id, weight: styleWeight() });
+      seen = looks.map((l) => l.key);
+    }
+    setStyled({ piece: styled.piece, looks, seen });
+  }
+
+  /** Wears one of the looks on the mirror (its pieces can then be swapped, the locked one stays). */
+  function wearLook(styledLook: StyledLook) {
+    rememberShown(null);
+    setPieces(styledLook.items as ClothingItem[]);
+    setLook(EMPTY_LOOK);
+    setResult(null);
+    showMirror();
   }
 
   /** Replace from the mirror: opens the closet (or Shop) at that piece's kind; the next piece tapped takes its place. */
   /** Takes one piece out of the look (✕ on the piece, or Remove): never read as part of a pending replace. */
   function removePiece(piece: ClothingItem) {
+    if (piece.id === lockedId) return;
     setReplacing(null);
     setPieces((current) => current.filter((p) => p.id !== piece.id));
   }
@@ -724,6 +770,7 @@ export default function StudioPage() {
   function startOver() {
     setLastPicture(null);
     rememberShown(null);
+    setStyled(null);
     setPieces([]);
     setLook(EMPTY_LOOK);
     setResult(null);
@@ -883,6 +930,18 @@ export default function StudioPage() {
       showMirror();
     },
   };
+
+  // Style this piece: the looks, which one is on the mirror, and its actions.
+  const styledProps = styled
+    ? {
+        piece: styled.piece,
+        looks: styled.looks,
+        activeKey: styled.looks.find((l) => sameIds(l.items.map((i) => i.id), pieces.map((i) => i.id)))?.key ?? null,
+        onWear: wearLook,
+        onAnother: anotherDirection,
+        onClose: () => setStyled(null),
+      }
+    : null!;
 
   /** Photo | Live: above the mirror, or (phones, photo showing) small, on the mirror's top-left corner. */
   const modeSwitch = (onMirror: boolean) => (
@@ -1237,6 +1296,9 @@ export default function StudioPage() {
                       replacing={replacing}
                       onReplace={startReplace}
                       onRemove={(piece) => removePiece(piece)}
+                      onStyle={closet?.length ? styleAround : undefined}
+                      lockedId={lockedId}
+                      onUnlock={() => setStyled(null)}
                       className="flex-1 justify-center px-2 py-4 pt-11 sm:px-3 md:pt-14"
                     />
                     {/* Clears the look (under its pieces, where it belongs). */}
@@ -1323,7 +1385,11 @@ export default function StudioPage() {
                 {/* Computers: the outfit column beside the photo: Style it on top, then the picks it makes. */}
                 <div className="hidden min-h-0 flex-col gap-3 border-l border-black/[0.07] p-3 md:flex">
                   {themeForm("studio-theme-side", true, "!flex-none !basis-auto !bg-[#f4f5f6] !shadow-none [&_button]:!px-3")}
-                  <OutfitPicks {...picksProps} layout="column" className="flex min-h-0 flex-1" />
+                  {styled ? (
+                    <StyledLooks {...styledProps} layout="column" className="flex-1" />
+                  ) : (
+                    <OutfitPicks {...picksProps} layout="column" className="flex min-h-0 flex-1" />
+                  )}
                 </div>
                 {/* Phones: the mirror's own controls in the mirror's corners, beside the photo (never over it). Photo | Live top left; the camera (change photo), Save,
                     Share and Undo down the top right. */}
@@ -1391,7 +1457,8 @@ export default function StudioPage() {
               {/* Phones: Style it at the top of the Outfit tab, right above the picks it makes. */}
               {sidePicks && themeForm("studio-theme-phone", true, "mb-2 md:hidden !bg-[#f4f5f6] !shadow-none [&_input]:!py-0 [&_input]:!leading-5 [&_button]:!py-1 [&_button]:!text-[11.5px] [&_button]:!px-3 [&_svg]:!h-3.5 [&_svg]:!w-3.5")}
               {/* Phones: the top 3 picks just above Try On (one swipe, one tap, then Try On). */}
-              {sidePicks && <OutfitPicks {...picksProps} size="small" className="mb-3 md:hidden" />}
+              {sidePicks &&
+                (styled ? <StyledLooks {...styledProps} layout="small" className="mb-3 md:hidden" /> : <OutfitPicks {...picksProps} size="small" className="mb-3 md:hidden" />)}
               {/* A Style it idea on show: its styling direction, in a line. */}
               {(() => {
                 const idea = ideas.find((o) => o.id === look.outfitId);
@@ -1677,7 +1744,7 @@ export default function StudioPage() {
         </div>
         <div className={`mt-8 ${sidePicks ? "hidden" : ""}`}>
           {/* The top 3 picks, below the mirror on phones: the last Style it ideas, or three free outfits (Style it with no theme makes new ones). */}
-          <OutfitPicks {...picksProps} />
+          {styled ? <StyledLooks {...styledProps} /> : <OutfitPicks {...picksProps} />}
         </div>
         {mirrorMode &&
           createPortal(
