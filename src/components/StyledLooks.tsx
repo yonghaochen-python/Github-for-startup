@@ -78,10 +78,11 @@ export function StyledLooks({
                 <button onClick={() => onWear(look)} aria-pressed={active} className="group block w-full text-left">
                   <span
                     className={`block overflow-hidden rounded-[18px] bg-white transition ${active ? "ring-1 ring-[#121821]" : "group-hover:-translate-y-0.5"} ${
-                      column ? "aspect-[4/3]" : "aspect-[3/4]"
+                      column ? "aspect-[4/3]" : small ? "aspect-[3/4]" : "aspect-[4/5]"
                     }`}
                   >
-                    <OutfitPreview outfit={asOutfit(look)} lookOnly className="h-full w-full p-2" />
+                    {/* Phones: the whole look; larger cards: its pieces numbered beside it, like the picks. */}
+                    <OutfitPreview outfit={asOutfit(look)} lookOnly={small} className={`h-full w-full ${small ? "p-2" : ""}`} />
                   </span>
                   <span className={`mt-2 block font-display leading-tight text-[#121821] ${small || column ? "text-[16px]" : "text-[21px]"}`}>{look.name}</span>
                   <span className={`mt-0.5 block text-[#5d6874] ${small || column ? "line-clamp-2 text-[11.5px] leading-snug" : "text-[13px] leading-snug"}`}>{look.line}</span>

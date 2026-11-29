@@ -24,7 +24,6 @@ import { PersonPicture } from "@/components/PersonPicture";
 import { OutfitPicks } from "@/components/OutfitPicks";
 import { StyledLooks } from "@/components/StyledLooks";
 import { styleLooks, type Look as StyledLook, type Piece as StylePiece } from "@/lib/stylingBrain";
-import { freePicks } from "@/lib/freePicks";
 import { leanFrom, leanWeight, type Lean } from "@/lib/styleLean";
 import type { StyleChoices } from "@/lib/styleChoices";
 import { ColorFilter, matchesColor, type ColorChoice } from "@/components/ClosetPicker";
@@ -172,7 +171,16 @@ export default function StudioPage() {
       return false;
     }
   });
-  const picksFor = (items: ClothingItem[], exploring = explore) => (exploring ? freePicks(items) : freePicks(items, palette ?? null, lean ? leanWeight(lean) : undefined));
+  // Free picks from the styling brain (on the device): three looks in different directions, each with a name and a
+  // line. Explore leaves their profile out. Shown before (exclude) are skipped, for new ones each time.
+  const picksFor = (items: ClothingItem[], exploring = explore, exclude: string[] = []): Outfit[] =>
+    styleLooks(items as StylePiece[], { weight: exploring || !lean ? undefined : (leanWeight(lean) as (p: StylePiece) => number), exclude }).map((l) => ({
+      id: `pick-${l.key}`,
+      rationale: l.line,
+      isFavorite: false,
+      occasion: l.name,
+      layers: l.items.map((i) => ({ role: i.layeringRole, items: [i as ClothingItem] })),
+    }));
   // The closet couldn't load (a connection hiccup): say so with Try again, never show it as empty.
   const [closetFailed, setClosetFailed] = useState(false);
 
@@ -744,7 +752,10 @@ export default function StudioPage() {
   /** Style it with no theme: three new free picks from the closet, made on the device (instant, unlimited). */
   function shuffle(exploring = explore) {
     if (!closet?.length) return setError("Add a few pieces to your closet first.");
-    const next = picksFor(closet, exploring);
+    // New looks, not the ones on show (when exploring or not, the same rule).
+    const fresh = picksFor(closet, exploring, shuffled.map((o) => o.id.slice(5)));
+    // A small closet runs out of new ones: start again from all of them.
+    const next = fresh.length ? fresh : picksFor(closet, exploring);
     if (!next.length) return setError("Add a few more pieces to make outfits.");
     setError(null);
     setIdeas([]);
@@ -892,7 +903,7 @@ export default function StudioPage() {
         ? "Something new"
         : lean
           ? "Picks for you"
-          : "Top 3 Picks",
+          : "Picks",
     note: (
       <>
         {ideas.length > 0 && ideasSaved && (
