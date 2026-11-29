@@ -18,6 +18,7 @@ import { CameraIcon, MirrorIcon, SearchIcon, SparkleIcon } from "@/components/Ic
 import { AskChat } from "@/components/AskVirm";
 import { askMirror, askOutfit, setAskMirror, setAskOutfit, WEAR_EVENT, WEAR_LOOK_EVENT } from "@/lib/askContext";
 import { addTurns, askThread, setThreadFocus, threadForAi } from "@/lib/askThread";
+import { isQuestion } from "@/lib/askIntent";
 import { ErrorNote, PageShell, btnPrimary, btnSecondary, mirrorFrame } from "@/components/ui";
 import { OutfitFlatLay } from "@/components/OutfitFlatLay";
 import { MirrorPieces } from "@/components/MirrorPieces";
@@ -72,16 +73,6 @@ const TABS = [
 /** The Shopping catalog as Studio pieces (only pieces whose picture works for try-on). */
 
 const MAX_THEME = 120;
-
-/**
- * The "Ask Virm…" line: a question goes to Ask Virm (a stylist's answer, with outfits), anything else is a theme for
- * Style it ("date night", "quiet luxury"). Questions end in "?", start like one, or talk about their own pieces.
- */
-const isQuestion = (text: string) =>
-  /\?\s*$/.test(text) ||
-  /^(what|how|is|are|does|do|can|could|should|would|which|why|when|where|will|help|tell|any|i |i'm|im )/i.test(text) ||
-  /\b(my|me|i)\b/i.test(text) ||
-  /goes with|go with|wear with|match/i.test(text);
 
 const STATUS_STEPS = ["Getting your outfit ready…", "Creating your try-on…", "Usually takes 10–20 seconds…", "Almost done…"];
 

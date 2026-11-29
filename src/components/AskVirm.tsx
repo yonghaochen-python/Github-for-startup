@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { SparkleIcon } from "@/components/Icons";
 import { askMirror, askOutfit, WEAR_EVENT, WEAR_LOOK_EVENT } from "@/lib/askContext";
 import { addTurns, clearThread, threadForAi, useAskThread, type ThreadTurn } from "@/lib/askThread";
+import { isQuestion } from "@/lib/askIntent";
 
 type Turn = ThreadTurn;
 type Piece = { id: string; imageUrl: string; description: string };
@@ -92,6 +93,8 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
     if (!q || busy) return;
     const next: Turn[] = [...turns, { role: "user", text: q }];
     addTurns({ role: "user", text: q });
+    // A theme ("date night") is the outfit search here too, counted as a Style it search like on Studio's line.
+    if (!isQuestion(q)) return searchTheme(q);
     setText("");
     setError(null);
     setBusy(true);
@@ -117,6 +120,29 @@ export function AskChat({ onClose, onDark = false, starters }: { onClose: () => 
       setUsePhoto(false);
     } else {
       setError(data.error ?? "Couldn't answer right now. Please try again.");
+    }
+    setBusy(false);
+  }
+
+  /** A theme: the outfit search (Style it), its looks shown in the chat. Counted as one Style it search. */
+  async function searchTheme(theme: string) {
+    const res = await fetch("/api/outfits/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ theme }),
+    }).catch(() => null);
+    const data = res
+      ? ((await res.json().catch(() => ({}))) as { outfits?: { occasion: string | null; rationale: string; layers: { items: { id: string }[] }[] }[]; error?: string })
+      : {};
+    if (res?.ok && data.outfits?.length) {
+      addTurns({
+        role: "assistant",
+        text: `Three looks for ${theme}.`,
+        outfits: data.outfits.map((o) => ({ name: o.occasion ?? "", line: o.rationale, itemIds: o.layers.flatMap((l) => l.items.map((i) => i.id)) })),
+      });
+      setUsePhoto(false);
+    } else {
+      setError(data.error ?? "Couldn't style that right now. Please try again.");
     }
     setBusy(false);
   }
