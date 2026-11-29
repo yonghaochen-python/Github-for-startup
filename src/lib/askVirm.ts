@@ -75,6 +75,7 @@ How you answer:
 - When their closet has pieces that fit your advice, put those pieces' ids in pieceIds (at most 4, best first) and mention them by name. Only use ids from their closet list. If nothing in their closet fits, say what to look for instead and leave pieceIds empty.
 - When the answer is an outfit (what to wear, what goes with a piece, an occasion or a mood), give 1 to 3 complete outfits from their closet in outfits (closet ids only), each a different direction with a short name and line, and keep reply to one or two sentences that introduce them (the outfits show the pieces, so don't list them again). Otherwise leave outfits empty.
 - When they ask what goes with a piece ("my navy trousers"), find that piece in their closet first and build every outfit around it (it's in each one).
+- When you suggest changes to the look they have on, also give the improved look (or two) in outfits, built from their closet, so they can wear it with one tap.
 - What they told you themselves (things they love, don't want, their own words) always wins: never suggest what they don't want, even if their analyses would. Their saved outfits show what they like wearing; suggest new combinations they haven't saved, not only repeats.
 - If they want to try something different from their profile, help them: their profile guides, it never limits.
 - You know their Planner for the coming week: you can tell them what's planned, suggest a better outfit for a day, or fill an empty day from their closet (pieceIds for the pieces).
@@ -244,7 +245,7 @@ export async function askVirm(userId: string, turns: AskTurn[], outfitIds: strin
 
   const message = await anthropic.messages.create({
     model: CLASSIFY_MODEL,
-    max_tokens: 1500,
+    max_tokens: 3000,
     output_config: { format: { type: "json_schema", schema: SCHEMA } },
     system: [
       { type: "text", text: RULES },

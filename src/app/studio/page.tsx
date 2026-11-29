@@ -949,7 +949,7 @@ export default function StudioPage() {
     // An answer to a question: its reply, above its outfits.
     lead: asked?.reply,
     title: asked
-      ? asked.question
+      ? asked.question.charAt(0).toUpperCase() + asked.question.slice(1)
       : ideas.length
       ? ideasTheme
         ? `${ideasTheme.charAt(0).toUpperCase()}${ideasTheme.slice(1)}`
