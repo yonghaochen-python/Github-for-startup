@@ -54,6 +54,9 @@ export function neighborMonths(month: string): string[] {
   return [shift(-1), shift(1)];
 }
 
+/** The main pieces of an outfit (not repeated within a week when the closet allows). */
+const CORE = new Set(["base_layer", "mid_layer", "bottom", "one_piece"]);
+
 /** An outfit's fingerprint: its exact pieces, in any order. */
 export const outfitKey = (ids: string[]) => [...ids].sort().join(",");
 
@@ -221,7 +224,12 @@ export function outfitFor(
   const recent = new Set([...avoid].flatMap((key) => key.split(",")));
   const shoeIds = new Set(closet.filter((p) => p.layeringRole === "shoes").map((p) => p.id));
   const freshness = (ids: string[]) => Math.max(0.4, 1 - ids.reduce((n, id) => n + (recent.has(id) ? (shoeIds.has(id) ? 0.5 : 1) : 0), 0) * 0.15);
-  for (let tries = 0; tries < 160 && found.size < 24; tries++) {
+  // The week's main pieces (tops, bottoms, dresses) aren't worn twice: an outfit that repeats one is only used when
+  // the closet has nothing else (coats, shoes and accessories can repeat; closets have few). The locked piece is fine.
+  const core = (id: string) => CORE.has(closet.find((p) => p.id === id)?.layeringRole ?? "");
+  const repeatsCore = (ids: string[]) => ids.some((id) => id !== lockedId && recent.has(id) && core(id));
+  const fallback = new Map<string, { ids: string[]; score: number }>();
+  for (let tries = 0; tries < 200 && found.size < 24; tries++) {
     const outfit = attempt(suited);
     if (outfit.length < 2 || !suits(outfit, climate, suited)) continue;
     const ids = outfit.map((p) => p.id);
@@ -230,10 +238,11 @@ export function outfitFor(
       if (!repeat.length) repeat = ids;
       continue;
     }
-    if (!found.has(key)) found.set(key, { ids, score: rateLook(outfit as StylePiece[], (taste.weight ?? (() => 1)) as (p: StylePiece) => number).score * freshness(ids) });
+    const into = repeatsCore(ids) ? fallback : found;
+    if (!into.has(key)) into.set(key, { ids, score: rateLook(outfit as StylePiece[], (taste.weight ?? (() => 1)) as (p: StylePiece) => number).score * freshness(ids) });
   }
-  if (found.size) {
-    const top = [...found.values()].sort((a, b) => b.score - a.score).slice(0, 3);
+  if (found.size || fallback.size) {
+    const top = [...(found.size ? found : fallback).values()].sort((a, b) => b.score - a.score).slice(0, 3);
     const roll = Math.random();
     return { items: (roll < 0.6 ? top[0] : roll < 0.85 ? (top[1] ?? top[0]) : (top[2] ?? top[0])).ids, ranOut: false };
   }
@@ -241,6 +250,43 @@ export function outfitFor(
   // Nothing in the closet suits the month: the closest the whole closet allows.
   const any = attempt(wearable).map((p) => p.id);
   return { items: any.length >= 2 ? any : [], ranOut: true };
+}
+
+/**
+ * Changes one piece of a day's outfit: another piece of the same kind that suits the month, judged with the rest of
+ * the outfit by the styling brain (and the person's taste), preferring one not worn that week. Null when there's
+ * nothing else of that kind.
+ */
+export function changePiece(
+  date: string,
+  closet: PlanPiece[],
+  taste: PlanTaste,
+  current: string[],
+  changeId: string,
+  weekIds: Set<string>,
+  /** Pieces already tried in this spot: skipped, so each press brings another (until they run out). */
+  tried: Set<string> = new Set()
+): string[] | null {
+  const climate = climateOf(date);
+  const season = seasonOf(date);
+  const out = closet.find((p) => p.id === changeId);
+  if (!out) return null;
+  const rest = current.filter((id) => id !== changeId).flatMap((id) => closet.find((p) => p.id === id) ?? []);
+  const hasLegwear = closet.some(isLegwear);
+  const all = closet.filter((p) => p.layeringRole === out.layeringRole && p.id !== changeId && !current.includes(p.id) && allowed(p, climate, hasLegwear));
+  if (!all.length) return null;
+  const untried = all.filter((p) => !tried.has(p.id));
+  const options = untried.length ? untried : all;
+  const weight = (taste.weight ?? (() => 1)) as (p: StylePiece) => number;
+  const scored = options
+    .map((p) => {
+      const items = [...rest, p];
+      const sense = suits(items, climate, closet) ? 1 : 0.5;
+      return { p, score: rateLook(items as StylePiece[], weight).score * seasonFit(p, season) * sense * (weekIds.has(p.id) ? 0.55 : 1) };
+    })
+    .sort((a, b) => b.score - a.score);
+  const chosen = scored[0];
+  return [...rest.map((p) => p.id), chosen.p.id];
 }
 
 /**

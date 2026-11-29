@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { track } from "@/lib/analytics";
 import { asResponse, requireUser } from "@/lib/auth";
 import { DATE_RE, aroundMonth, closetFor, readMonth, saveMonth, tasteFor } from "@/lib/planner";
-import { outfitFor, outfitKey, weekOf, type DaySource } from "@/lib/planOutfits";
+import { changePiece, outfitFor, outfitKey, weekOf, type DaySource } from "@/lib/planOutfits";
 
 const noStore = { "cache-control": "no-store" };
 
@@ -27,6 +27,8 @@ export async function POST(request: Request) {
     source?: unknown;
     count?: unknown;
     lock?: unknown;
+    change?: unknown;
+    tried?: unknown;
   };
   const date = typeof body.date === "string" ? body.date : "";
   if (!DATE_RE.test(date)) return NextResponse.json({ error: "Choose a day." }, { status: 400, headers: noStore });
@@ -36,6 +38,16 @@ export async function POST(request: Request) {
   const listOf = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((id): id is string => typeof id === "string" && ids.has(id)))].slice(0, 8) : []);
   const [days, around] = await Promise.all([readMonth(user.id, month, ids), aroundMonth(user.id, month, ids)]);
   const plan = days ?? {};
+
+  // Change one piece (change: its id) of the outfit on screen (current): another of its kind, not worn that week if possible.
+  if (typeof body.change === "string") {
+    const current = listOf(body.current);
+    const week = weekOf(date);
+    const weekIds = new Set(Object.entries({ ...around, ...plan }).filter(([d]) => d !== date && weekOf(d) === week).flatMap(([, day]) => day.items));
+    const items = ids.has(body.change) && current.includes(body.change) ? changePiece(date, closet, await tasteFor(user.id), current, body.change, weekIds, new Set(listOf(body.tried))) : null;
+    if (!items) return NextResponse.json({ error: "Nothing else of that kind in your closet yet." }, { status: 400, headers: noStore });
+    return NextResponse.json({ items }, { headers: noStore });
+  }
 
   if (body.generate === true) {
     const week = weekOf(date);

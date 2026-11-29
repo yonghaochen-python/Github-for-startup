@@ -59,6 +59,8 @@ export function DayEditor({
   // Swap's looks to choose from (each a list of pieces), and the piece they're built around, if any.
   const [options, setOptions] = useState<ClothingItem[][] | null>(null);
   const [lockedId, setLockedId] = useState<string | null>(null);
+  // Pick for me: the pieces already tried, so each press brings another.
+  const [tried, setTried] = useState<string[]>([]);
   const closetRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useDialog(dialogRef, onClose, { escape: false });
@@ -101,6 +103,7 @@ export function DayEditor({
 
   function startReplace(piece: ClothingItem) {
     setReplacing(piece.id);
+    setTried([]);
     if (CLOSET_TABS.some((t) => t.value === piece.category)) setTab(piece.category);
     // Phones: the closet is below the outfit.
     requestAnimationFrame(() => closetRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -149,6 +152,33 @@ export function DayEditor({
       onSaved(data.day ?? null);
     } catch {
       setNote("Couldn't save. Try again.");
+      setBusy(null);
+    }
+  }
+
+  /** Pick for me: the piece being replaced swaps for the best other one of its kind (free, on the server, no AI). */
+  async function pickForMe() {
+    if (!replacing) return;
+    setBusy("generate");
+    setNote(null);
+    try {
+      const res = await fetch("/api/planner/day", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ date, change: replacing, current: ids, tried: [...tried, replacing].slice(-30) }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { items?: string[]; error?: string };
+      if (!res.ok || !data.items) setNote(data.error ?? "Couldn't change that piece. Try again.");
+      else {
+        setTried((t) => [...t, replacing]);
+        const added = data.items.find((id) => !ids.includes(id));
+        // Stay ready to change the same spot again: the new piece is now the one being replaced.
+        setReplacing(added ?? null);
+        edit(data.items.flatMap((id) => byId.get(id) ?? []));
+      }
+    } catch {
+      setNote("Couldn't change that piece. Try again.");
+    } finally {
       setBusy(null);
     }
   }
@@ -243,8 +273,12 @@ export function DayEditor({
             {replacing && (
               <div className="flex items-center gap-3 border-t border-black/[0.06] bg-[#121821] px-4 py-2.5 text-[12.5px] text-white">
                 <span className="flex-1">Pick a replacement.</span>
+                {/* One tap: the best other piece of its kind for this outfit, not worn this week if possible. */}
+                <button onClick={pickForMe} disabled={busy !== null} className="rounded-full bg-white px-3 py-1 font-semibold text-[#121821]">
+                  {busy === "generate" ? "…" : "Pick for me"}
+                </button>
                 <button onClick={() => setReplacing(null)} className="font-semibold underline underline-offset-4">
-                  Cancel
+                  {tried.length ? "Done" : "Cancel"}
                 </button>
               </div>
             )}
