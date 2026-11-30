@@ -67,14 +67,15 @@ export function StyledLooks({
             column
               ? "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               : small
-                ? "-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                ? // Phones: all three side by side, so every look is in view.
+                  "grid grid-cols-3 gap-2"
                 : "-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-5 sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
           }
         >
           {looks.map((look) => {
             const active = look.key === activeKey;
             return (
-              <li key={look.key} className={column ? "" : small ? "w-[42vw] max-w-[180px] shrink-0 snap-start" : "w-[min(72vw,280px)] shrink-0 snap-start sm:w-auto"}>
+              <li key={look.key} className={column ? "" : small ? "min-w-0" : "w-[min(72vw,280px)] shrink-0 snap-start sm:w-auto"}>
                 <button onClick={() => onWear(look)} aria-pressed={active} className="group block w-full text-left">
                   <span
                     className={`block overflow-hidden rounded-[18px] bg-white transition ${active ? "ring-1 ring-[#121821]" : "group-hover:-translate-y-0.5"} ${
@@ -84,8 +85,9 @@ export function StyledLooks({
                     {/* Phones: the whole look; larger cards: its pieces numbered beside it, like the picks. */}
                     <OutfitPreview outfit={asOutfit(look)} lookOnly={small} className={`h-full w-full ${small ? "p-2" : ""}`} />
                   </span>
-                  <span className={`mt-2 block font-display leading-tight text-[#121821] ${small || column ? "text-[16px]" : "text-[21px]"}`}>{look.name}</span>
-                  <span className={`mt-0.5 block text-[#5d6874] ${small || column ? "line-clamp-2 text-[11.5px] leading-snug" : "text-[13px] leading-snug"}`}>{look.line}</span>
+                  <span className={`mt-1.5 block font-display leading-tight text-[#121821] ${small ? "line-clamp-2 text-[13px]" : column ? "text-[16px]" : "text-[21px]"}`}>{look.name}</span>
+                  {/* Phones: the name only (the cards are narrow). */}
+                  {!small && <span className={`mt-0.5 block text-[#5d6874] ${column ? "line-clamp-2 text-[11.5px] leading-snug" : "text-[13px] leading-snug"}`}>{look.line}</span>}
                 </button>
               </li>
             );

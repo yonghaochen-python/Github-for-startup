@@ -43,10 +43,11 @@ export function OutfitPicks({
   const caption = (pick: Outfit, compact: boolean) => (
     <>
       {ownNames && pick.occasion && (
-        <span className={`mt-1.5 block truncate font-display leading-tight text-[#121821] ${compact ? "text-[14.5px]" : "text-[20px]"}`}>{pick.occasion}</span>
+        <span className={`mt-1.5 block font-display leading-tight text-[#121821] ${compact ? "line-clamp-2 text-[13px]" : "truncate text-[20px]"}`}>{pick.occasion}</span>
       )}
       {pick.rationale && (
-        <span className={`block text-[#5d6874] ${compact ? "mt-0.5 line-clamp-2 text-[11px] leading-snug" : "mt-0.5 line-clamp-2 text-[12.5px] leading-snug"}`}>{pick.rationale}</span>
+        // Phones: the line is left out (the cards are narrow); the name says what the look is.
+        <span className={`block text-[#5d6874] ${compact ? "hidden" : "mt-0.5 line-clamp-2 text-[12.5px] leading-snug"}`}>{pick.rationale}</span>
       )}
     </>
   );
@@ -95,17 +96,18 @@ export function OutfitPicks({
       <ul
         className={
           small
-            ? "-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            ? // Phones: all three side by side, so every look is in view (no hidden swipe).
+              "grid grid-cols-3 gap-2"
             : "-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-5 sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
         }
       >
         {picks.slice(0, 3).map((pick) => {
           const active = pick.id === activeId;
           return (
-            <li key={pick.id} className={small ? "w-[42vw] max-w-[180px] shrink-0 snap-start" : "w-[min(72vw,280px)] shrink-0 snap-start sm:w-auto"}>
+            <li key={pick.id} className={small ? "min-w-0" : "w-[min(72vw,280px)] shrink-0 snap-start sm:w-auto"}>
               <button onClick={() => onPick(pick)} aria-pressed={active} aria-label={pick.occasion ?? "Pick"} className="group block w-full text-left">
                 <span
-                  className={`block overflow-hidden rounded-[18px] bg-white transition ${active ? "ring-1 ring-[#121821]" : "group-hover:-translate-y-0.5"} ${small ? "aspect-[3/4]" : "aspect-[4/5]"}`}
+                  className={`block overflow-hidden ${small ? "rounded-[14px]" : "rounded-[18px]"} bg-white transition ${active ? "ring-1 ring-[#121821]" : "group-hover:-translate-y-0.5"} ${small ? "aspect-[3/4]" : "aspect-[4/5]"}`}
                 >
                   {/* Phones: the whole look; larger cards: its pieces numbered beside it, as before. */}
                   <OutfitPreview outfit={pick} lookOnly={small} className={`h-full w-full ${small ? "p-2" : ""}`} />
