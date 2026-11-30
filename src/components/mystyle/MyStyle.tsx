@@ -12,7 +12,6 @@ import { PageShell, btnPrimary, btnSecondary } from "@/components/ui";
 import { byLatestTryOn, type ClothingItem, type Outfit } from "@/components/OutfitCard";
 import type { PlanDays } from "@/lib/planOutfits";
 import { fetchWithRetry } from "@/lib/fetchRetry";
-import { WardrobeInsights } from "@/components/mystyle/WardrobeInsights";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -55,7 +54,6 @@ export function MyStyle() {
         {/* The AI Stylist first, then the outfits they saved, then today's plan. */}
         <Stylist />
         <SavedOutfits />
-        <WardrobeInsights />
         {closet && closet.length >= 2 && <TodayOutfit closet={closet} />}
       </PageShell>
     </main>
