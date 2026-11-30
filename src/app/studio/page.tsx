@@ -14,7 +14,7 @@ import { SavedPhotoSetup, uploadSavedPhoto } from "@/components/SavedPhoto";
 import { ShareArrowButton, ShareTray } from "@/components/ShareLooks";
 import { SaveToggle } from "@/components/SaveToggle";
 import { useToast } from "@/components/Toast";
-import { CameraIcon, MirrorIcon, SearchIcon, SparkleIcon } from "@/components/Icons";
+import { CameraIcon, MirrorIcon, SparkleIcon } from "@/components/Icons";
 import { AskChat } from "@/components/AskVirm";
 import { askMirror, askOutfit, setAskMirror, setAskOutfit, WEAR_EVENT, WEAR_LOOK_EVENT } from "@/lib/askContext";
 import { addTurns, askThread, setThreadFocus, threadForAi } from "@/lib/askThread";
@@ -1063,7 +1063,8 @@ export default function StudioPage() {
   /** The theme box with Style it: above the mirror, or (phones) at the top of the Outfit tab, next to the picks it makes. */
   const themeForm = (id: string, tip: boolean, className = "") => (
     <form onSubmit={styleTheme} data-tip={tip ? "studio-theme" : undefined} className={`pill-field flex min-w-0 flex-1 basis-[190px] ${className} items-center gap-1.5 rounded-full bg-white p-0.5 pl-3 md:max-w-[480px] md:gap-2 md:p-1 md:pl-4 shadow-[0_1px_0_rgba(18,24,33,0.03),0_14px_36px_rgba(18,30,45,0.06)]`}>
-      <SearchIcon className="h-4 w-4 shrink-0 text-[#5d6874] md:h-[18px] md:w-[18px]" />
+      {/* The same ✦ as the stylist button on the mirror: one Virm, asked two ways. */}
+      <SparkleIcon className="h-4 w-4 shrink-0 text-[#121821] md:h-[18px] md:w-[18px]" />
       <label htmlFor={id} className="sr-only">
         Ask Virm: a theme, a mood, or a question
       </label>
