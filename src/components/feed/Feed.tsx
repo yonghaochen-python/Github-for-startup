@@ -17,6 +17,7 @@ import { PlusIcon, SearchIcon } from "@/components/Icons";
 import { CreateMenu } from "@/components/CreateMenu";
 import { useAuth } from "@/components/AuthProvider";
 import { FOLLOWING_ON, type PublicPost } from "@/lib/postRules";
+import { fetchWithRetry } from "@/lib/fetchRetry";
 
 /**
  * Discover, the outfit feed (Virm's first page).
@@ -104,7 +105,8 @@ export function Feed() {
     if (next) params.set("cursor", next);
     if (query) params.set("q", query);
     if (tab === "following") params.set("tab", "following");
-    const res = await fetch(`/api/feed${params.size ? `?${params}` : ""}`, { cache: "no-store" }).catch(() => null);
+    // A dropped load is tried again, so the feed never shows "no outfits" just because one request failed.
+    const res = await fetchWithRetry(`/api/feed${params.size ? `?${params}` : ""}`, { cache: "no-store" }).catch(() => null);
     const data = res?.ok ? ((await res.json()) as { posts: PublicPost[]; next: string | null }) : { posts: [], next: null };
     if (mine !== run.current) return;
     setPosts((list) => [...list, ...data.posts.filter((p) => !list.some((q) => q.id === p.id))]);
@@ -146,8 +148,9 @@ export function Feed() {
     setRefreshing(false);
     setPull(0);
   }
-  // Only on phones, where the feed is its own sliding list (computers show a grid that scrolls with the page).
-  const sliding = () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+  // The feed is its own sliding list on every screen: one post at a time, phones and computers alike.
+  const sliding = () => typeof window !== "undefined";
+  const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
   const atTop = () => sliding() && (list.current?.scrollTop ?? 0) <= 0;
 
   // Posting lives here: slide left on a phone (the right side) to open Create (computers: the New post button).
@@ -248,11 +251,11 @@ export function Feed() {
       const all = postsNow.current;
       const phone = sliding();
       const box = list.current;
-      const current = phone && box ? Math.round(box.scrollTop / (box.clientHeight || 1)) : (focusedNow.current ?? -1);
+      const current = box ? Math.round(box.scrollTop / (box.clientHeight || 1)) : (focusedNow.current ?? -1);
       const post = current >= 0 ? all[current] : undefined;
       const go = (i: number) => {
         const next = Math.max(0, Math.min(all.length - 1, i));
-        if (phone && box) box.scrollTo({ top: next * box.clientHeight, behavior: "smooth" });
+        if (box) box.scrollTo({ top: next * box.clientHeight, behavior: "smooth" });
         else {
           setFocused(next);
           document.querySelector(`[data-post-index="${next}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -272,7 +275,7 @@ export function Feed() {
       else if (key === "n" && status === "signedIn") setCreating(true);
       else if (key === "/") {
         e.preventDefault();
-        if (phone) setSearching(true);
+        if (isPhone()) setSearching(true);
         else document.querySelector<HTMLInputElement>('input[aria-label="Search outfits"]')?.focus();
       } else if (e.key === "?") setShowKeys(true);
     };
@@ -347,8 +350,8 @@ export function Feed() {
   );
 
   return (
-    <main className="flex-1 md:pb-20">
-      {/* Computers: a quiet header row, then the grid. */}
+    <main className="flex-1">
+      {/* Computers: a quiet header row, then the posts, one at a time. */}
       <div className="mx-auto hidden max-w-[1240px] items-center gap-6 px-8 pt-8 md:flex">
         <h1 className="sr-only">Discover</h1>
         {tabs(false)}
@@ -420,7 +423,7 @@ export function Feed() {
           setSwipeLeft(0);
           swipeFrom.current = null;
         }}
-        className={`relative md:h-auto ${
+        className={`relative md:mx-auto md:h-[calc(100dvh-160px)] md:min-h-[520px] md:max-w-[1180px] md:px-8 md:pb-6 md:pt-4 ${
           // Phones: the feed fills the screen between the top bar and the bottom menu (none when signed out).
           status === "signedIn" ? "h-[calc(100dvh-49px-50px-env(safe-area-inset-bottom))]" : "h-[calc(100dvh-49px)]"
         }`}
@@ -499,8 +502,8 @@ export function Feed() {
           </div>
         )}
         {empty ? (
-          <div className="flex h-full items-center justify-center bg-[#0b0f14] px-6 text-center md:h-auto md:bg-transparent md:py-24">
-            <p className="text-[15px] text-white/80 md:text-[#4f5b66]">{emptyText}</p>
+          <div className="flex h-full items-center justify-center bg-[#0b0f14] px-6 text-center md:rounded-[28px]">
+            <p className="text-[15px] text-white/80">{emptyText}</p>
           </div>
         ) : (
           <ul
@@ -532,7 +535,7 @@ export function Feed() {
                 void refresh();
               }
             }}
-            className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain bg-[#0b0f14] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-auto md:h-auto md:max-w-[1240px] md:columns-2 md:gap-6 md:overflow-visible md:bg-transparent md:px-8 md:pt-6 lg:columns-3 xl:columns-4">
+            className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain bg-[#0b0f14] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:rounded-[28px]">
             {posts.map((p, index) => {
               const tags = [...p.styleTags, ...p.occasionTags];
               return (
@@ -540,12 +543,14 @@ export function Feed() {
                   key={p.id}
                   data-post-id={p.id}
                   data-post-index={index}
-                  className={`flex h-full snap-start snap-always flex-col md:mb-8 md:block md:h-auto md:break-inside-avoid md:rounded-[24px] md:transition-shadow ${
-                    focused === index ? "md:ring-2 md:ring-[#121821] md:ring-offset-4 md:ring-offset-[#f6f5f2]" : ""
-                  }`}
+                  // Computers: the post in the middle, its buttons beside it, and who / what / the pieces in a card.
+                  className="flex h-full snap-start snap-always flex-col md:flex-row md:items-center md:justify-center md:gap-20 md:px-8 md:py-6"
                 >
                   {/* The outfit: as large as the screen allows, never covered by text. */}
-                  <div className="relative min-h-0 flex-1 md:flex-none" style={{ "--r": `${p.width} / ${p.height}` } as React.CSSProperties}>
+                  <div
+                    className="relative min-h-0 flex-1 md:aspect-[var(--r)] md:h-full md:max-h-full md:max-w-[min(560px,48vw)] md:flex-none"
+                    style={{ "--r": `${p.width} / ${p.height}` } as React.CSSProperties}
+                  >
                     <Pic
                       href={p.editable ? `/p/${p.id}` : undefined}
                       onClick={(e) => {
@@ -573,14 +578,14 @@ export function Feed() {
                         }, 300);
                         lastTap.current = { id: p.id, at: e.timeStamp, timer };
                       }}
-                      className="group relative block h-full overflow-hidden md:h-auto md:rounded-[20px] md:bg-[#f1efeb]"
+                      className="group relative block h-full overflow-hidden md:rounded-[20px] md:bg-[#f1efeb]"
                     >
                       {p.videoUrl ? (
                         <FeedVideo
                           src={p.videoUrl}
                           poster={p.imageUrl}
                           alt={p.caption ?? "Outfit video"}
-                          className="h-full w-full object-contain md:aspect-[var(--r)] md:h-auto md:object-cover"
+                          className="h-full w-full object-contain md:object-cover"
                         />
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element -- a public post picture
@@ -590,7 +595,7 @@ export function Feed() {
                           width={p.width}
                           height={p.height}
                           loading="lazy"
-                          className="h-full w-full object-contain md:h-auto md:object-cover md:transition-transform md:duration-700 md:ease-out md:group-hover:scale-[1.02]"
+                          className="h-full w-full object-contain md:object-cover"
                         />
                       )}
                       {burst?.id === p.id && (
@@ -614,7 +619,8 @@ export function Feed() {
                         </span>
                       )}
                     </Pic>
-                    <div className="absolute bottom-3 right-3 md:hidden">
+                    {/* Like, comments, more: on the post (phones), just beside it (computers). */}
+                    <div className="absolute bottom-3 right-3 md:-right-16 md:bottom-1">
                       <PostActions
                         post={p}
                         vertical
@@ -626,7 +632,7 @@ export function Feed() {
                   </div>
 
                   {/* Who, what, and the pieces. */}
-                  <div className="shrink-0 px-4 pb-4 pt-3 text-white md:px-1 md:pb-0 md:text-[#121821]">
+                  <div className="shrink-0 px-4 pb-4 pt-3 text-white md:w-[300px] md:self-end md:rounded-[22px] md:bg-white md:p-5 md:text-[#121821]">
                     <div className="flex items-center gap-2">
                       <Link href={`/u/${p.creator.username}`} className="flex min-w-0 items-center gap-2">
                         <Avatar url={p.creator.avatarUrl} name={p.creator.displayName ?? p.creator.username} size={28} />
@@ -637,18 +643,15 @@ export function Feed() {
                           <FollowButton username={p.creator.username} followed={false} tone="dark" />
                         </span>
                       )}
-                      <div className="ml-auto hidden md:block">
-                        <PostActions post={p} compact command={command?.id === p.id && !command.phone ? command : undefined} />
-                      </div>
                     </div>
                     {/* Phones: the description with "… more" (a page with the pieces slides up). */}
                     <div className="md:hidden">
                       <PostMore post={p} />
                     </div>
                     {/* Computers: the description, tags, Pieces and Recreate on the card. */}
-                    {p.caption && <p className="mt-1.5 line-clamp-2 hidden text-[13.5px] leading-snug text-[#29343a] md:block">{p.caption}</p>}
+                    {p.caption && <p className="mt-2 line-clamp-4 hidden text-[13.5px] leading-snug text-[#2b3540] md:block">{p.caption}</p>}
                     {tags.length > 0 && <p className="mt-1 hidden truncate text-[12px] text-[#8a949e] md:block">{tags.join(" · ")}</p>}
-                    <div className="mt-2.5 hidden items-center gap-2 md:flex">
+                    <div className="mt-3 hidden flex-wrap items-center gap-2 md:flex">
                       <PiecesButton post={p}>
                         <TryThisOutfit post={p} />
                       </PiecesButton>
@@ -660,6 +663,24 @@ export function Feed() {
             })}
             <div ref={end} aria-hidden className="h-px" />
           </ul>
+        )}
+        {/* Computers: ↑ ↓ to slide to the previous or next post (the wheel, trackpad and J / K do too). */}
+        {!empty && posts.length > 1 && (
+          <div className="absolute right-12 top-1/2 z-10 hidden -translate-y-1/2 flex-col gap-2 md:flex">
+            {([-1, 1] as const).map((dir) => (
+              <button
+                key={dir}
+                onClick={() => {
+                  const box = list.current;
+                  if (box) box.scrollTo({ top: (Math.round(box.scrollTop / (box.clientHeight || 1)) + dir) * box.clientHeight, behavior: "smooth" });
+                }}
+                aria-label={dir < 0 ? "Previous post" : "Next post"}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/12 text-[18px] text-white backdrop-blur-md hover:bg-white/22"
+              >
+                {dir < 0 ? "↑" : "↓"}
+              </button>
+            ))}
+          </div>
         )}
         {empty && <div ref={end} aria-hidden className="h-px" />}
         {creating && <CreateMenu onClose={() => setCreating(false)} />}
