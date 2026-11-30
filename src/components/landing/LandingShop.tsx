@@ -14,7 +14,7 @@ import {
  * store piece and the picture sweeps from her photo to the try-on; the closet pieces that look uses light up. Drag
  * the picture to compare before and after. Every picture is a real try-on made in advance (no AI per visit).
  */
-const YOURS = ["turtleneck", "plaid-skirt", "knee-boots"].map(samplePiece);
+const YOURS = ["turtleneck", "plaid-skirt", "knee-boots", "white-sneakers"].map(samplePiece);
 const STORE = [
   {
     piece: samplePiece("camel-coat"),
@@ -31,6 +31,17 @@ const STORE = [
     piece: samplePiece("cable-sweater"),
     picture: "/guest-looks/plaid-and-knit.jpg",
     uses: ["plaid-skirt", "knee-boots"],
+  },
+  // Two more from the free demo's pictures of her (no new AI): a wrap coat, and light jeans.
+  {
+    piece: samplePiece("wrap-coat"),
+    picture: "/guest-looks/wrap-coat-plaid.jpg",
+    uses: ["turtleneck", "plaid-skirt", "knee-boots"],
+  },
+  {
+    piece: samplePiece("light-jeans"),
+    picture: "/guest-looks/black-and-denim.jpg",
+    uses: ["turtleneck", "white-sneakers"],
   },
 ];
 
