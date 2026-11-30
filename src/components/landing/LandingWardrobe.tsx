@@ -46,7 +46,8 @@ export function LandingWardrobe() {
         </>
       }
     >
-      <div className="mx-auto grid w-full max-w-[560px] grid-cols-[96px_minmax(0,1fr)] gap-4 sm:grid-cols-[120px_minmax(0,1fr)]">
+      {/* The closet about 40% of the width (its pieces big enough to tap on phones and iPads), the photo the rest. */}
+      <div className="mx-auto grid w-full max-w-[640px] grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 sm:gap-5">
         {/* His closet: tap a piece for an outfit made with it. */}
         <div className="flex flex-col justify-center gap-2 self-center rounded-[12px] bg-[#efe4d6] p-2 shadow-[inset_0_0_0_1px_rgba(138,106,72,0.25)]">
           <SourceTag kind="closet" />

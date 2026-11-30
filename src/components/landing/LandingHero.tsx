@@ -11,7 +11,7 @@ import { SAMPLE_CLOSET } from "@/lib/sampleCloset";
 export function LandingHero({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
     <main className="flex-1 pb-20">
-      <section className="mx-auto grid w-full max-w-[1280px] items-center gap-10 px-5 pb-16 pt-12 sm:px-8 md:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] md:pt-16 lg:gap-16">
+      <section className="mx-auto grid w-full max-w-[1280px] items-center gap-10 px-5 pb-16 pt-12 sm:px-8 md:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:gap-16">
         <div>
           <h1 className="font-display font-normal leading-[0.95] tracking-[-2px] text-[#121821]" style={{ fontSize: "clamp(46px, 6.2vw, 96px)" }}>
             {title}
