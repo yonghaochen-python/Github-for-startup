@@ -15,6 +15,9 @@ const LOOKS = [
   { name: "Workday", picture: "/landing/men/turtleneck.jpg", uses: ["turtleneck", "wool-trousers", "chelsea-boots"] },
   { name: "Weekend", picture: "/landing/men/cable-sweater.jpg", uses: ["cable-sweater", "wool-trousers", "chelsea-boots"] },
   { name: "Sunny day", picture: "/landing/men/linen-shirt.jpg", uses: ["linen-shirt", "light-jeans", "white-sneakers"] },
+  // Made 2026-11-29 from his sweater and turtleneck pictures with the same FLUX try-on.
+  { name: "Casual Friday", picture: "/landing/men/casual-friday.jpg", uses: ["cable-sweater", "light-jeans", "white-sneakers"] },
+  { name: "Night out", picture: "/landing/men/night-out.jpg", uses: ["turtleneck", "light-jeans", "chelsea-boots"] },
 ];
 
 export function LandingWardrobe() {
@@ -69,7 +72,7 @@ export function LandingWardrobe() {
           </div>
         </div>
 
-        {/* The outfit on him, in the live page's arch, with the occasions under it. */}
+        {/* The outfit on him, in the live page's arch. */}
         <div className="flex flex-col items-center gap-3">
           <div className="relative aspect-[3/5] w-full overflow-hidden rounded-b-[28px] rounded-t-[999px] bg-[#eceae6] shadow-[0_40px_90px_rgba(18,30,45,0.18)]">
             {LOOKS.map((l, i) => (
@@ -84,24 +87,25 @@ export function LandingWardrobe() {
               />
             ))}
           </div>
-          <div role="radiogroup" aria-label="Pick an occasion" className="flex flex-wrap justify-center gap-2">
-            {LOOKS.map((l, i) => (
-              <button
-                key={l.name}
-                role="radio"
-                aria-checked={i === k}
-                onClick={() => {
-                  setTouched(true);
-                  setK(i);
-                }}
-                className={`min-h-[36px] rounded-full px-4 text-[13px] font-medium transition-colors ${
-                  i === k ? "bg-[#121821] text-white" : "bg-white text-[#4f5b66] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)] hover:text-[#121821]"
-                }`}
-              >
-                {l.name}
-              </button>
-            ))}
-          </div>
+        </div>
+        {/* The occasions across the whole width, under the closet and the photo. */}
+        <div role="radiogroup" aria-label="Pick an occasion" className="col-span-2 flex flex-wrap justify-center gap-2">
+          {LOOKS.map((l, i) => (
+            <button
+              key={l.name}
+              role="radio"
+              aria-checked={i === k}
+              onClick={() => {
+                setTouched(true);
+                setK(i);
+              }}
+              className={`min-h-[36px] rounded-full px-4 text-[13px] font-medium transition-colors ${
+                i === k ? "bg-[#121821] text-white" : "bg-white text-[#4f5b66] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.12)] hover:text-[#121821]"
+              }`}
+            >
+              {l.name}
+            </button>
+          ))}
         </div>
       </div>
     </LandingHero>
