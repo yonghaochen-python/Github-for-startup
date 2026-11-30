@@ -61,7 +61,7 @@ export function LandingShop() {
       title={
         <>
           Before you buy it,{" "}
-          <em className="text-[#2b4560]">
+          <em className="headline-accent">
             see how it works with everything you already own.
           </em>
         </>

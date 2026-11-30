@@ -499,3 +499,11 @@ html[data-period="night"] main button.chip-on.chip-on.chip-on.chip-on {
     animation: none;
   }
 }
+
+/* The landing headline's second half: deep blue on the light daytime page, a soft light blue on the night page. */
+.headline-accent {
+  color: #2b4560;
+}
+html[data-period="night"] .headline-accent {
+  color: #a9c3de;
+}

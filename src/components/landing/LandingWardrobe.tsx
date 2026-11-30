@@ -42,7 +42,7 @@ export function LandingWardrobe() {
     <LandingHero
       title={
         <>
-          Your closet has more outfits in it <em className="text-[#2b4560]">than you think.</em>
+          Your closet has more outfits in it <em className="headline-accent">than you think.</em>
         </>
       }
     >
