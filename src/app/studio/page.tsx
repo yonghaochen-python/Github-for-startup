@@ -563,7 +563,7 @@ export default function StudioPage() {
   const stylePool = (piece: ClothingItem): StylePiece[] => [...(closet ?? []), ...((closet ?? []).some((c) => c.id === piece.id) ? [] : [piece])] as StylePiece[];
   const styleWeight = () => (lean && !explore ? (leanWeight(lean) as (p: StylePiece) => number) : undefined);
 
-  /** ✦ Style this: a few looks around this piece, in different directions (on the device, free). */
+  /** Style this (the hanger): a few looks around this piece, in different directions (on the device, free). */
   function styleAround(piece: ClothingItem) {
     if (!closet) return;
     const looks = styleLooks(stylePool(piece), { lockedId: piece.id, weight: styleWeight() });

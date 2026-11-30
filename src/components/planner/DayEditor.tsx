@@ -26,7 +26,7 @@ function Spark({ className = "h-4 w-4" }: { className?: string }) {
 /**
  * One day of the Planner: the outfit on the left (numbered pieces with Replace and Remove, and the pieces laid out),
  * My Closet on the right (tap to add; it takes the place of a piece of its kind). Swap suggests three other looks for
- * this day only, each named (free, no AI; tap one to wear it); ✦ Style on a piece builds them around it (it's
+ * this day only, each named (free, no AI; tap one to wear it); Style (the hanger) on a piece builds them around it (it's
  * locked until Unlock). Keep or Save stores it. Nothing changes on any other day, and no photo is made here (Try On
  * opens Studio, where a photo is made only when Try On is pressed).
  */
@@ -183,7 +183,7 @@ export function DayEditor({
     }
   }
 
-  /** ✦ Style: looks for this day built around one piece (locked while the rest changes). */
+  /** Style (the hanger): looks for this day built around one piece (locked while the rest changes). */
   function styleAround(piece: ClothingItem) {
     setLockedId(piece.id);
     void generate(piece.id);

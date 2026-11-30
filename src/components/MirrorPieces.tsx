@@ -17,12 +17,23 @@ const CATEGORY: Record<string, string> = {
   outfit: "Outfit",
 };
 
+/** Style this piece: a clothes hanger (✦ is kept for Ask Virm, so the two never look alike). */
+function HangerIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M10 6.5a2 2 0 1 1 2.8 1.8c-.5.3-.8.8-.8 1.4V11" />
+      <path d="M12 11 3.5 16.6a1 1 0 0 0 .5 1.9h16a1 1 0 0 0 .5-1.9L12 11Z" />
+    </svg>
+  );
+}
+
 /** A short name from the piece's description ("Black ribbed turtleneck sweater, cozy knit" → "Black ribbed turtleneck sweater"). */
 const shortName = (d: string) => d.split(/[,;(]/)[0].trim();
 
 /**
  * The mirror's pieces down the left: 01, 02, 03… with a picture, a short name and the category. Tapping one shows
- * Replace (pick another from the closet in its place), Remove and ✦ Style this (looks built around it, on the device).
+ * Replace (pick another from the closet in its place), Remove and Style this (a hanger: looks built around it, on the
+ * device).
  * The piece being styled around is locked: it stays in the look while the others change. Changing pieces never calls
  * the AI.
  */
@@ -41,7 +52,7 @@ export function MirrorPieces({
   replacing: string | null;
   onReplace: (piece: ClothingItem) => void;
   onRemove: (piece: ClothingItem) => void;
-  /** ✦ Style this: looks built around this piece. */
+  /** Style this (the hanger): looks built around this piece. */
   onStyle?: (piece: ClothingItem) => void;
   /** The piece the looks are built around: it can't be replaced or removed until it's unlocked. */
   lockedId?: string | null;
@@ -122,7 +133,7 @@ export function MirrorPieces({
                 </svg>
               </button>
             )}
-            {/* Phones: ✦ on the top-left corner styles around this piece. */}
+            {/* Phones: the hanger on the top-left corner styles around this piece. */}
             {onStyle && !locked && (
               <button
                 onClick={() => onStyle(p)}
@@ -130,7 +141,7 @@ export function MirrorPieces({
                 title="Style this"
                 className="absolute left-0.5 top-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-white text-[11px] text-[#121821] shadow-[0_1px_4px_rgba(18,24,33,0.22)] md:hidden"
               >
-                ✦
+                <HangerIcon className="h-3.5 w-3.5" />
               </button>
             )}
             {/* Phones: ✕ on the piece's top-right corner removes it in one tap. */}
@@ -196,7 +207,8 @@ export function MirrorPieces({
                     title="Style this"
                     className="flex items-center justify-center rounded-full bg-white px-3 py-1.5 text-[11.5px] font-semibold text-[#121821] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.14)]"
                   >
-                    ✦ Style
+                    <HangerIcon className="mr-1 h-3.5 w-3.5" />
+                    Style
                   </button>
                 )}
               </div>
