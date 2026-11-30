@@ -7,7 +7,6 @@ import { createPortal } from "react-dom";
 import { Dialog } from "@/components/Dialog";
 import { Avatar } from "@/components/Avatar";
 import { PostActions } from "@/components/feed/PostActions";
-import { PiecesButton } from "@/components/feed/PiecesSheet";
 import { TryThisOutfit } from "@/components/feed/TryThisOutfit";
 import { CommentsButton } from "@/components/feed/Comments";
 import { FollowButton } from "@/components/feed/FollowButton";
@@ -150,7 +149,6 @@ export function Feed() {
   }
   // The feed is its own sliding list on every screen: one post at a time, phones and computers alike.
   const sliding = () => typeof window !== "undefined";
-  const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
   const atTop = () => sliding() && (list.current?.scrollTop ?? 0) <= 0;
 
   // Posting lives here: slide left on a phone (the right side) to open Create (computers: the New post button).
@@ -275,8 +273,7 @@ export function Feed() {
       else if (key === "n" && status === "signedIn") setCreating(true);
       else if (key === "/") {
         e.preventDefault();
-        if (isPhone()) setSearching(true);
-        else document.querySelector<HTMLInputElement>('input[aria-label="Search outfits"]')?.focus();
+        setSearching(true);
       } else if (e.key === "?") setShowKeys(true);
     };
     window.addEventListener("keydown", onKey);
@@ -351,8 +348,8 @@ export function Feed() {
 
   return (
     <main className="flex-1">
-      {/* Computers: a quiet header row, then the posts, one at a time. */}
-      <div className="mx-auto hidden max-w-[1240px] items-center gap-6 px-8 pt-8 md:flex">
+      {/* The header row is now laid over the feed on every screen (below); this one is kept only for screen readers. */}
+      <div className="hidden">
         <h1 className="sr-only">Discover</h1>
         {tabs(false)}
         {status === "signedOut" && (
@@ -423,13 +420,13 @@ export function Feed() {
           setSwipeLeft(0);
           swipeFrom.current = null;
         }}
-        className={`relative md:mx-auto md:h-[calc(100dvh-160px)] md:min-h-[520px] md:max-w-[1180px] md:px-8 md:pb-6 md:pt-4 ${
+        className={`relative md:h-[calc(100dvh-49px)] ${
           // Phones: the feed fills the screen between the top bar and the bottom menu (none when signed out).
           status === "signedIn" ? "h-[calc(100dvh-49px-50px-env(safe-area-inset-bottom))]" : "h-[calc(100dvh-49px)]"
         }`}
       >
-        {/* Phones: For You and search over the top of the feed. */}
-        <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center gap-2 px-3 md:hidden">
+        {/* For You and search over the top of the feed (computers also: New post and the shortcuts). */}
+        <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center gap-2 px-3 md:h-16 md:px-8">
           {searching ? (
             <>
               {searchBox(true)}
@@ -456,6 +453,23 @@ export function Feed() {
                 className="ml-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md"
               >
                 <SearchIcon className="h-[18px] w-[18px]" />
+              </button>
+              {status === "signedIn" && (
+                <button
+                  onClick={() => setCreating(true)}
+                  aria-haspopup="dialog"
+                  className="hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-[12.5px] font-semibold text-[#121821] md:flex"
+                >
+                  <PlusIcon className="h-4 w-4" /> New post
+                </button>
+              )}
+              <button
+                onClick={() => setShowKeys(true)}
+                aria-label="Keyboard shortcuts"
+                title="Keyboard shortcuts (?)"
+                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/35 text-[15px] font-semibold text-white backdrop-blur-md md:flex"
+              >
+                ?
               </button>
             </>
           )}
@@ -502,7 +516,7 @@ export function Feed() {
           </div>
         )}
         {empty ? (
-          <div className="flex h-full items-center justify-center bg-[#0b0f14] px-6 text-center md:rounded-[28px]">
+          <div className="flex h-full items-center justify-center bg-[#0b0f14] px-6 text-center">
             <p className="text-[15px] text-white/80">{emptyText}</p>
           </div>
         ) : (
@@ -535,20 +549,19 @@ export function Feed() {
                 void refresh();
               }
             }}
-            className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain bg-[#0b0f14] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:rounded-[28px]">
+            className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain bg-[#0b0f14] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {posts.map((p, index) => {
-              const tags = [...p.styleTags, ...p.occasionTags];
               return (
                 <li
                   key={p.id}
                   data-post-id={p.id}
                   data-post-index={index}
-                  // Computers: the post in the middle, its buttons beside it, and who / what / the pieces in a card.
-                  className="flex h-full snap-start snap-always flex-col md:flex-row md:items-center md:justify-center md:gap-20 md:px-8 md:py-6"
+                  // Computers: exactly the phone's post, centered on the screen at a phone-like width.
+                  className="flex h-full snap-start snap-always flex-col md:mx-auto md:max-w-[520px] md:py-4"
                 >
                   {/* The outfit: as large as the screen allows, never covered by text. */}
                   <div
-                    className="relative min-h-0 flex-1 md:aspect-[var(--r)] md:h-full md:max-h-full md:max-w-[min(560px,48vw)] md:flex-none"
+                    className="relative min-h-0 flex-1"
                     style={{ "--r": `${p.width} / ${p.height}` } as React.CSSProperties}
                   >
                     <Pic
@@ -578,14 +591,14 @@ export function Feed() {
                         }, 300);
                         lastTap.current = { id: p.id, at: e.timeStamp, timer };
                       }}
-                      className="group relative block h-full overflow-hidden md:rounded-[20px] md:bg-[#f1efeb]"
+                      className="group relative block h-full overflow-hidden md:rounded-[20px]"
                     >
                       {p.videoUrl ? (
                         <FeedVideo
                           src={p.videoUrl}
                           poster={p.imageUrl}
                           alt={p.caption ?? "Outfit video"}
-                          className="h-full w-full object-contain md:object-cover"
+                          className="h-full w-full object-contain"
                         />
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element -- a public post picture
@@ -595,7 +608,7 @@ export function Feed() {
                           width={p.width}
                           height={p.height}
                           loading="lazy"
-                          className="h-full w-full object-contain md:object-cover"
+                          className="h-full w-full object-contain"
                         />
                       )}
                       {burst?.id === p.id && (
@@ -619,8 +632,8 @@ export function Feed() {
                         </span>
                       )}
                     </Pic>
-                    {/* Like, comments, more: on the post (phones), just beside it (computers). */}
-                    <div className="absolute bottom-3 right-3 md:-right-16 md:bottom-1">
+                    {/* Like, comments, more: on the post. */}
+                    <div className="absolute bottom-3 right-3">
                       <PostActions
                         post={p}
                         vertical
@@ -632,29 +645,22 @@ export function Feed() {
                   </div>
 
                   {/* Who, what, and the pieces. */}
-                  <div className="shrink-0 px-4 pb-4 pt-3 text-white md:w-[300px] md:self-end md:rounded-[22px] md:bg-white md:p-5 md:text-[#121821]">
+                  <div className="shrink-0 px-4 pb-4 pt-3 text-white md:px-1 md:pb-0">
                     <div className="flex items-center gap-2">
                       <Link href={`/u/${p.creator.username}`} className="flex min-w-0 items-center gap-2">
                         <Avatar url={p.creator.avatarUrl} name={p.creator.displayName ?? p.creator.username} size={28} />
                         <span className="truncate text-[13.5px] font-semibold">@{p.creator.username}</span>
                       </Link>
                       {FOLLOWING_ON && p.followsCreator === false && (
-                        <span className="md:hidden">
+                        <span>
                           <FollowButton username={p.creator.username} followed={false} tone="dark" />
                         </span>
                       )}
                     </div>
-                    {/* Phones: the description with "… more" (a page with the pieces slides up). */}
-                    <div className="md:hidden">
-                      <PostMore post={p} />
-                    </div>
-                    {/* Computers: the description, tags, Pieces and Recreate on the card. */}
-                    {p.caption && <p className="mt-2 line-clamp-4 hidden text-[13.5px] leading-snug text-[#2b3540] md:block">{p.caption}</p>}
-                    {tags.length > 0 && <p className="mt-1 hidden truncate text-[12px] text-[#8a949e] md:block">{tags.join(" · ")}</p>}
-                    <div className="mt-3 hidden flex-wrap items-center gap-2 md:flex">
-                      <PiecesButton post={p}>
-                        <TryThisOutfit post={p} />
-                      </PiecesButton>
+                    {/* The description with "… more" (a page with the pieces slides up). */}
+                    <PostMore post={p} />
+                    {/* Recreate (opened by a slide or the R key; its window is the same on every screen). */}
+                    <div className="hidden">
                       <TryThisOutfit post={p} variant="feed" openRequest={recreate?.id === p.id ? recreate.n : 0} />
                     </div>
                   </div>
@@ -666,7 +672,7 @@ export function Feed() {
         )}
         {/* Computers: ↑ ↓ to slide to the previous or next post (the wheel, trackpad and J / K do too). */}
         {!empty && posts.length > 1 && (
-          <div className="absolute right-12 top-1/2 z-10 hidden -translate-y-1/2 flex-col gap-2 md:flex">
+          <div className="absolute right-10 top-1/2 z-10 hidden -translate-y-1/2 flex-col gap-3 md:flex">
             {([-1, 1] as const).map((dir) => (
               <button
                 key={dir}
