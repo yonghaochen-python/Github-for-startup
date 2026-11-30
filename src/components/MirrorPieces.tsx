@@ -107,14 +107,20 @@ export function MirrorPieces({
                 </span>
               </span>
             </button>
-            {/* The locked piece: a small lock where its ✕ would be (phones), so it's clear it stays. */}
+            {/* The locked piece: a small lock where its ✕ would be. Tap it to unlock. */}
             {locked && (
-              <span aria-label="Locked" className="absolute right-0.5 top-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-[#121821] text-white md:left-1 md:right-auto md:top-1 md:h-5 md:w-5">
+              <button
+                type="button"
+                onClick={() => onUnlock?.()}
+                aria-label={`Unlock ${shortName(p.description)}`}
+                title="Unlock"
+                className="absolute right-0.5 top-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-[#121821] text-white md:left-1 md:right-auto md:top-1 md:h-5 md:w-5"
+              >
                 <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
                   <rect x="5" y="11" width="14" height="9" rx="2" />
                   <path d="M8 11V8a4 4 0 0 1 8 0v3" />
                 </svg>
-              </span>
+              </button>
             )}
             {/* Phones: ✦ on the top-left corner styles around this piece. */}
             {onStyle && !locked && (
