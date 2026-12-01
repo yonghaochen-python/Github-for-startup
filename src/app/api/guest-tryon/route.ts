@@ -26,7 +26,7 @@ async function readImage(entry: FormDataEntryValue | null, max: number): Promise
 /** Whether this browser may be offered its free try-on now (some left this month, and it hasn't had one). */
 export async function GET(request: Request) {
   const browser = browserOf(request);
-  const open = await guestTryOpen(browser.id).catch(() => false);
+  const open = await guestTryOpen(browser.id, networkOf(request)).catch(() => false);
   return withCookie(NextResponse.json({ open }, { headers: noStore }), browser);
 }
 

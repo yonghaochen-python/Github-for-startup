@@ -24,7 +24,11 @@ const dayStart = () => {
   const d = new Date();
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 };
-const counted = { status: { in: ["reserved", "done"] } };
+/**
+ * What counts toward the limits: finished try-ons, and ones still being made. A "reserved" one older than 10 minutes
+ * never finished (the server stopped partway), so it no longer counts: the month's 250 are only used by real try-ons.
+ */
+const counted = () => ({ OR: [{ status: "done" }, { status: "reserved", createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } }] });
 
 const hash = (kind: string, value: string) => {
   const secret = process.env.TRIAL_FINGERPRINT_SECRET;
@@ -38,13 +42,17 @@ export function browserOf(request: Request): { id: string; isNew: boolean } {
 }
 export const guestCookie = (id: string) => `${GUEST_COOKIE}=${id}; Path=/; Max-Age=${60 * 60 * 24 * 365}; HttpOnly; SameSite=Lax; Secure`;
 
-/** Whether this browser could still have its free try-on (some left this month, and it hasn't had one). */
-export async function guestTryOpen(browserId: string): Promise<boolean> {
-  const [month, mine] = await Promise.all([
-    prisma.guestTry.count({ where: { ...counted, createdAt: { gte: monthStart() } } }),
-    prisma.guestTry.count({ where: { ...counted, browser: hash("browser", browserId) } }),
+/**
+ * Whether this browser could still have its free try-on: some left this month, it hasn't had one, and its network
+ * hasn't used today's (so the offer never shows only to be turned down at the end).
+ */
+export async function guestTryOpen(browserId: string, network: string | null = null): Promise<boolean> {
+  const [month, mine, net] = await Promise.all([
+    prisma.guestTry.count({ where: { ...counted(), createdAt: { gte: monthStart() } } }),
+    prisma.guestTry.count({ where: { ...counted(), browser: hash("browser", browserId) } }),
+    network ? prisma.guestTry.count({ where: { ...counted(), network, createdAt: { gte: dayStart() } } }) : Promise.resolve(0),
   ]);
-  return month < GUEST_TRY.PER_MONTH && mine === 0;
+  return month < GUEST_TRY.PER_MONTH && mine === 0 && net < GUEST_TRY.NETWORK_PER_DAY;
 }
 
 export type GuestClaim = { ok: true; id: string } | { ok: false; message: string };
@@ -53,9 +61,9 @@ export type GuestClaim = { ok: true; id: string } | { ok: false; message: string
 export async function claimGuestTry(browserId: string, network: string | null): Promise<GuestClaim> {
   const browser = hash("browser", browserId);
   const [month, mine, net] = await Promise.all([
-    prisma.guestTry.count({ where: { ...counted, createdAt: { gte: monthStart() } } }),
-    prisma.guestTry.count({ where: { ...counted, browser } }),
-    network ? prisma.guestTry.count({ where: { ...counted, network, createdAt: { gte: dayStart() } } }) : Promise.resolve(0),
+    prisma.guestTry.count({ where: { ...counted(), createdAt: { gte: monthStart() } } }),
+    prisma.guestTry.count({ where: { ...counted(), browser } }),
+    network ? prisma.guestTry.count({ where: { ...counted(), network, createdAt: { gte: dayStart() } } }) : Promise.resolve(0),
   ]);
   if (mine > 0) return { ok: false, message: "You've had your free try-on. Create an account to try more, with your own clothes." };
   if (month >= GUEST_TRY.PER_MONTH) return { ok: false, message: "The free try-ons are gone for this month. Create an account to try it on you." };
