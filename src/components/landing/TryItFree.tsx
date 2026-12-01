@@ -22,7 +22,7 @@ const CHOICES: GuestLookWithPieces[] = [
   GUEST_MEN_LOOKS.find((l) => l.slug === "men-city-coat"),
 ].filter((l): l is GuestLookWithPieces => Boolean(l));
 
-type Step = "offer" | "camera" | "pick" | "making" | "done";
+type Step = "offer" | "camera" | "making" | "done";
 
 /**
  * Try It Free on the landing pages. About half the time (while this month's free ones last, and once per browser)
@@ -75,7 +75,7 @@ function SeeItOnYou({ onClose }: { onClose: () => void }) {
     try {
       const blob = await photoToJpeg(file, 0.88, 1536);
       setPhoto({ blob, url: URL.createObjectURL(blob) });
-      setStep("pick");
+      setStep("offer");
     } catch {
       setError("That photo couldn't be read. Try another one.");
     }
@@ -99,7 +99,7 @@ function SeeItOnYou({ onClose }: { onClose: () => void }) {
       setStep("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't make the try-on right now. Please try again.");
-      setStep("pick");
+      setStep("offer");
     }
   }
 
@@ -135,20 +135,54 @@ function SeeItOnYou({ onClose }: { onClose: () => void }) {
 
       {step === "offer" && (
         <>
-          <p className="mt-2 text-[14px] leading-relaxed text-[#4f5b66]">One free try-on, on your own photo. Head to toe works best.</p>
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <button onClick={() => setStep("camera")} className="flex flex-col items-center gap-2 rounded-[18px] bg-[#121821] px-3 py-5 text-[13.5px] font-semibold text-white hover:bg-[#2a3542]">
-              <CameraIcon className="h-6 w-6" /> Camera
-            </button>
+          <p className="mt-1 text-[14px] leading-relaxed text-[#4f5b66]">One free try-on, on your own photo.</p>
+          {/* Your photo: empty until added (camera or upload). */}
+          <div className="mt-4 flex items-center gap-3">
             <button
               onClick={() => fileInput.current?.click()}
-              className="flex flex-col items-center gap-2 rounded-[18px] bg-[#f1f3f4] px-3 py-5 text-[13.5px] font-semibold text-[#121821] hover:bg-[#e8ebee]"
+              aria-label={photo ? "Change your photo" : "Add your photo"}
+              className="relative flex h-28 w-[84px] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-[14px] border-2 border-dashed border-[#121821]/20 bg-[#f6f7f8] text-[11.5px] font-semibold text-[#4f5b66]"
             >
-              <PlusIcon className="h-6 w-6" /> Upload
+              {photo ? (
+                // eslint-disable-next-line @next/next/no-img-element -- the visitor's own photo, only in this page
+                <img src={photo.url} alt="Your photo" className="absolute inset-0 h-full w-full object-cover" />
+              ) : (
+                <>
+                  <PlusIcon className="h-5 w-5" /> Add photo
+                </>
+              )}
             </button>
+            <div className="flex min-w-0 flex-col gap-2">
+              <button onClick={() => setStep("camera")} className={`${btnPrimary} justify-center`}>
+                <CameraIcon className="h-4 w-4" /> Camera
+              </button>
+              <button onClick={() => fileInput.current?.click()} className={`${btnSecondary} justify-center`}>
+                <PlusIcon className="h-4 w-4" /> Upload
+              </button>
+              <p className="text-[11.5px] leading-snug text-[#5d6874]">Head to toe works best. Not saved.</p>
+            </div>
           </div>
-          <p className="mt-4 text-[12px] leading-snug text-[#5d6874]">Your photo is only used for this try-on. It isn&apos;t saved.</p>
-          <Link href="/try" className="mt-3 self-center text-[13px] font-semibold text-[#121821] underline underline-offset-4">
+          {error && <p role="alert" className="mt-3 rounded-[12px] bg-[#fbeceb] px-3 py-2 text-[12.5px] text-[#a1312a]">{error}</p>}
+          <p className="mt-5 text-[13px] font-semibold text-[#121821]">{photo ? "Pick an outfit" : "Then pick an outfit"}</p>
+          <ul className="mt-2 grid grid-cols-3 gap-2.5">
+            {CHOICES.map((choice) => (
+              <li key={choice.slug}>
+                <button
+                  onClick={() => (photo ? void tryOn(choice) : fileInput.current?.click())}
+                  className="group block w-full text-left"
+                >
+                  <span className="grid aspect-square grid-cols-2 gap-0.5 overflow-hidden rounded-[12px] bg-[#f4f3f0] p-1 transition group-hover:-translate-y-0.5">
+                    {choice.items.slice(0, 4).map((p) => (
+                      // eslint-disable-next-line @next/next/no-img-element -- a starter-closet piece
+                      <img key={p.imageUrl} src={p.imageUrl} alt="" className="h-full w-full rounded-[6px] bg-white object-contain" />
+                    ))}
+                  </span>
+                  <span className="mt-1 block truncate text-[12px] font-semibold text-[#121821]">{choice.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Link href="/try" className="mt-4 self-center text-[13px] font-semibold text-[#121821] underline underline-offset-4">
             No thanks, see the demo
           </Link>
         </>
@@ -163,37 +197,6 @@ function SeeItOnYou({ onClose }: { onClose: () => void }) {
             setStep("offer");
           }}
         />
-      )}
-
-      {step === "pick" && photo && (
-        <>
-          <div className="mt-3 flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own photo, only in this page */}
-            <img src={photo.url} alt="Your photo" className="h-20 w-16 shrink-0 rounded-[10px] bg-[#f1efeb] object-cover" />
-            <div className="min-w-0 text-[13px] text-[#4f5b66]">
-              <p className="font-semibold text-[#121821]">Pick an outfit</p>
-              <button onClick={() => setStep("offer")} className="mt-0.5 text-[12.5px] font-semibold text-[#121821] underline underline-offset-4">
-                Change photo
-              </button>
-            </div>
-          </div>
-          {error && <p role="alert" className="mt-3 rounded-[12px] bg-[#fbeceb] px-3 py-2 text-[12.5px] text-[#a1312a]">{error}</p>}
-          <ul className="mt-4 grid grid-cols-3 gap-2.5">
-            {CHOICES.map((choice) => (
-              <li key={choice.slug}>
-                <button onClick={() => void tryOn(choice)} className="group block w-full text-left">
-                  <span className="grid aspect-square grid-cols-2 gap-0.5 overflow-hidden rounded-[12px] bg-[#f4f3f0] p-1 transition group-hover:-translate-y-0.5">
-                    {choice.items.slice(0, 4).map((p) => (
-                      // eslint-disable-next-line @next/next/no-img-element -- a starter-closet piece
-                      <img key={p.imageUrl} src={p.imageUrl} alt="" className="h-full w-full rounded-[6px] bg-white object-contain" />
-                    ))}
-                  </span>
-                  <span className="mt-1 block truncate text-[12px] font-semibold text-[#121821]">{choice.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
       )}
 
       {step === "making" && (
@@ -219,7 +222,6 @@ function SeeItOnYou({ onClose }: { onClose: () => void }) {
         </>
       )}
 
-      {step === "offer" && error && <p role="alert" className="mt-3 text-[12.5px] text-[#a1312a]">{error}</p>}
     </Dialog>
   );
 }
