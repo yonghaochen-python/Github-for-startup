@@ -1,13 +1,39 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
-/** How long a press must last before the Before shows (shorter is a tap: like, show a piece, as usual). */
-const HOLD_MS = 180;
+/** Before / after: a square split down the middle, the left half filled. */
+export function BeforeAfterIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M12 4v16" />
+      <path d="M7 4h5v16H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** The round Before / After button (the same circle as like and comments). */
+export function BeforeAfterButton({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+      aria-pressed={on}
+      aria-label={on ? "Show after" : "Show before"}
+      title={on ? "After" : "Before"}
+      className={`flex h-11 w-11 items-center justify-center rounded-full backdrop-blur-md transition-transform active:scale-90 ${on ? "bg-white text-[#121821]" : "bg-black/35 text-white"}`}
+    >
+      <BeforeAfterIcon />
+    </button>
+  );
+}
 
 /**
- * A before/after post: the After picture; press and hold it to see the Before (let go to go back). A quick tap still
- * does what a tap does on any post; only a hold shows the Before, and the tap that ends a hold is swallowed.
+ * A before/after post: the After picture, or the Before while it's switched on (the round Before / After button).
+ * The feed puts that button with like and comments (pass `showBefore`); elsewhere it sits on the picture's corner.
  */
 export function BeforeAfter({
   before,
@@ -18,6 +44,7 @@ export function BeforeAfter({
   className = "",
   style,
   labelsAt = "top-3",
+  showBefore,
 }: {
   before: string;
   after: string;
@@ -26,58 +53,16 @@ export function BeforeAfter({
   height?: number;
   className?: string;
   style?: React.CSSProperties;
-  /** Where the small "Hold for Before" label sits (lower in the feed, clear of its header). */
+  /** Where the small Before / After label sits (lower in the feed, clear of its header). */
   labelsAt?: string;
+  /** Controlled from outside (the feed's button); left out, the picture has its own button. */
+  showBefore?: boolean;
 }) {
-  const [showBefore, setShowBefore] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const held = useRef(false);
-  const start = useRef<{ x: number; y: number } | null>(null);
-
-  const cancel = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    start.current = null;
-    setShowBefore(false);
-  };
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    []
-  );
-
-  const img = "absolute inset-0 h-full w-full object-contain [-webkit-touch-callout:none]";
+  const [own, setOwn] = useState(false);
+  const shown = showBefore ?? own;
+  const img = "absolute inset-0 h-full w-full object-contain";
   return (
-    <div
-      style={style}
-      className={`relative select-none ${className}`}
-      onPointerDown={(e) => {
-        held.current = false;
-        start.current = { x: e.clientX, y: e.clientY };
-        timer.current = setTimeout(() => {
-          held.current = true;
-          setShowBefore(true);
-        }, HOLD_MS);
-      }}
-      // Scrolling the feed isn't a hold.
-      onPointerMove={(e) => {
-        const s = start.current;
-        if (s && !held.current && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) cancel();
-      }}
-      onPointerUp={cancel}
-      onPointerCancel={cancel}
-      onPointerLeave={cancel}
-      onContextMenu={(e) => e.preventDefault()}
-      onClickCapture={(e) => {
-        // The tap that ends a hold doesn't also like the post or show a piece.
-        if (held.current) {
-          held.current = false;
-          e.stopPropagation();
-          e.preventDefault();
-        }
-      }}
-    >
+    <div style={style} className={`relative select-none ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a public post picture */}
       <img src={after} alt={alt} width={width} height={height} loading="lazy" draggable={false} className={img} />
       {/* eslint-disable-next-line @next/next/no-img-element -- a public post picture */}
@@ -86,12 +71,17 @@ export function BeforeAfter({
         alt={`${alt} (before)`}
         loading="lazy"
         draggable={false}
-        aria-hidden={!showBefore}
-        className={`${img} transition-opacity duration-150 ${showBefore ? "opacity-100" : "opacity-0"}`}
+        aria-hidden={!shown}
+        className={`${img} transition-opacity duration-200 ${shown ? "opacity-100" : "opacity-0"}`}
       />
       <span className={`pointer-events-none absolute left-3 ${labelsAt} rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm`}>
-        {showBefore ? "Before" : "Hold for Before"}
+        {shown ? "Before" : "After"}
       </span>
+      {showBefore === undefined && (
+        <div className="absolute bottom-3 right-3">
+          <BeforeAfterButton on={own} onToggle={() => setOwn((v) => !v)} />
+        </div>
+      )}
     </div>
   );
 }

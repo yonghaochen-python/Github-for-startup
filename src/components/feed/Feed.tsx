@@ -17,7 +17,7 @@ import { CreateMenu } from "@/components/CreateMenu";
 import { useAuth } from "@/components/AuthProvider";
 import { FOLLOWING_ON, type PublicPost } from "@/lib/postRules";
 import { fetchWithRetry } from "@/lib/fetchRetry";
-import { BeforeAfter } from "@/components/feed/BeforeAfter";
+import { BeforeAfter, BeforeAfterButton } from "@/components/feed/BeforeAfter";
 
 /**
  * Discover, the outfit feed (Virm's first page).
@@ -64,6 +64,8 @@ function Pic({ href, onClick, className, children }: { href?: string; onClick: (
 
 export function Feed() {
   const { status } = useAuth();
+  // The before & after post now showing its Before (the round button beside like).
+  const [beforeOn, setBeforeOn] = useState<string | null>(null);
   const [posts, setPosts] = useState<PublicPost[]>([]);
   const [next, setNext] = useState<string | null | undefined>(undefined);
   const [loading, setLoading] = useState(false);
@@ -602,7 +604,7 @@ export function Feed() {
                           className="h-full w-full object-contain"
                         />
                       ) : p.beforeUrl ? (
-                        <BeforeAfter before={p.beforeUrl} after={p.imageUrl} alt={p.caption ?? "Outfit"} width={p.width} height={p.height} labelsAt="top-16" className="h-full w-full" />
+                        <BeforeAfter before={p.beforeUrl} after={p.imageUrl} alt={p.caption ?? "Outfit"} width={p.width} height={p.height} labelsAt="top-16" showBefore={beforeOn === p.id} className="h-full w-full" />
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element -- a public post picture
                         <img
@@ -641,7 +643,13 @@ export function Feed() {
                         post={p}
                         vertical
                         onDisliked={() => remove(p.id)}
-                        afterLike={<CommentsButton post={p} />}
+                        afterLike={
+                          <>
+                            <CommentsButton post={p} />
+                            {/* Before & after posts: switch to the Before and back. */}
+                            {p.beforeUrl && !p.videoUrl && <BeforeAfterButton on={beforeOn === p.id} onToggle={() => setBeforeOn((id) => (id === p.id ? null : p.id))} />}
+                          </>
+                        }
                         command={command?.id === p.id && command.phone ? command : undefined}
                       />
                     </div>
