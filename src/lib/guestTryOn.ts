@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
  * Only one-way codes for the browser and network are kept, with the outcome and time. The photo is used for that one
  * try-on and never stored; neither is the picture made.
  */
-export const GUEST_TRY = { PER_MONTH: 250, NETWORK_PER_DAY: 3 } as const;
+export const GUEST_TRY = { PER_MONTH: 100, NETWORK_PER_DAY: 3 } as const;
 /** The chance the offer shows when Try It Free is tapped (while any are left this month). */
 export const GUEST_OFFER_CHANCE = 0.5;
 /** The browser's id (a random code, set by the server; only its one-way code is stored). */
