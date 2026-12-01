@@ -44,6 +44,8 @@ export type PublicPost = {
   imageUrl: string;
   /** A video post's video (the picture is its cover). */
   videoUrl?: string;
+  /** A before/after post: the Before picture (the post's picture is the After). */
+  beforeUrl?: string;
   width: number;
   height: number;
   caption: string | null;

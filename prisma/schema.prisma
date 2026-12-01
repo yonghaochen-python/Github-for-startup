@@ -371,6 +371,8 @@ model Post {
   /// A video post's video (public copy, postvideo-…); the picture is its cover frame. Null for picture posts.
   videoKey     String?
   videoMs      Int?
+  /// A before/after post's Before picture (public copy, postbefore-…); the post's picture is the After.
+  beforeKey    String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

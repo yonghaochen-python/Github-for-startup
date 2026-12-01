@@ -20,6 +20,7 @@ export async function GET(request: Request) {
     select: {
       id: true,
       imageKey: true,
+      beforeKey: true,
       caption: true,
       status: true,
       createdAt: true,
@@ -32,7 +33,15 @@ export async function GET(request: Request) {
     {
       published,
       total,
-      queue: posts.map((p) => ({ ...p, imageUrl: `/uploads/${p.imageKey}`, username: p.user.username, user: undefined, imageKey: undefined })),
+      queue: posts.map((p) => ({
+        ...p,
+        imageUrl: `/uploads/${p.imageKey}`,
+        beforeUrl: p.beforeKey ? `/uploads/${p.beforeKey}` : null,
+        username: p.user.username,
+        user: undefined,
+        imageKey: undefined,
+        beforeKey: undefined,
+      })),
     },
     { headers: noStore }
   );
@@ -50,7 +59,7 @@ export async function POST(request: Request) {
   }
   const body = (await request.json().catch(() => ({}))) as { postId?: unknown; action?: unknown };
   const postId = typeof body.postId === "string" ? body.postId : "";
-  const post = postId ? await prisma.post.findUnique({ where: { id: postId }, select: { imageKey: true, board: true, videoKey: true, items: { select: { imageKey: true } } } }) : null;
+  const post = postId ? await prisma.post.findUnique({ where: { id: postId }, select: { imageKey: true, board: true, videoKey: true, beforeKey: true, items: { select: { imageKey: true } } } }) : null;
   if (!post) return NextResponse.json({ error: "Not found." }, { status: 404, headers: noStore });
   const now = new Date();
   if (body.action === "restore" || body.action === "dismiss") {

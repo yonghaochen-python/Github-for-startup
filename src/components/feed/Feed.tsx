@@ -17,6 +17,7 @@ import { CreateMenu } from "@/components/CreateMenu";
 import { useAuth } from "@/components/AuthProvider";
 import { FOLLOWING_ON, type PublicPost } from "@/lib/postRules";
 import { fetchWithRetry } from "@/lib/fetchRetry";
+import { BeforeAfter } from "@/components/feed/BeforeAfter";
 
 /**
  * Discover, the outfit feed (Virm's first page).
@@ -600,6 +601,8 @@ export function Feed() {
                           alt={p.caption ?? "Outfit video"}
                           className="h-full w-full object-contain"
                         />
+                      ) : p.beforeUrl ? (
+                        <BeforeAfter before={p.beforeUrl} after={p.imageUrl} alt={p.caption ?? "Outfit"} width={p.width} height={p.height} labelsAt="top-16" className="h-full w-full" />
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element -- a public post picture
                         <img

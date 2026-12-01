@@ -124,6 +124,9 @@ function CreatePost() {
   const { showToast } = useToast();
   const [access, setAccess] = useState<{ canPost: boolean; username: string | null } | null>(null);
   const [picture, setPicture] = useState<Picture | null>(null);
+  // Before/after (new photo posts only, optional): a second picture shown with a slider against the post's picture.
+  const [beforePic, setBefore] = useState<Picture | null>(null);
+  const beforeInput = useRef<HTMLInputElement | null>(null);
   // "Build an outfit": choosing pieces (before the picture is made from them).
   const [building, setBuilding] = useState(false);
   const [source, setSource] = useState<"closet" | "shop">("closet");
@@ -552,6 +555,7 @@ function CreatePost() {
     }
     const form = new FormData();
     if (!editId || pictureChanged) form.append("picture", picture.blob, "post.webp");
+    if (beforePic && !editId && !video) form.append("before", beforePic.blob, "before.webp");
     // The layout, kept privately so it can be rearranged later. Sent every time there is one: it also says which
     // picture is which piece (by its place in the list), and that changes when pieces are added or taken out.
     if (board) {
@@ -700,6 +704,53 @@ function CreatePost() {
             <div className="relative overflow-hidden rounded-[18px] bg-[#f1efeb]">
               {/* eslint-disable-next-line @next/next/no-img-element -- the person's own photo, not uploaded yet */}
               <img src={picture.url} alt="Your outfit photo" className="mx-auto max-h-[60vh] w-auto" />
+              {/* Before/after: an optional Before picture (new posts). */}
+              {!editId && (
+                <div className="absolute bottom-3 left-3">
+                  <input
+                    ref={beforeInput}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      try {
+                        const next = await preparePicture(file);
+                        urls.current.push(next.url);
+                        setBefore(next);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Couldn't read that photo.");
+                      }
+                    }}
+                  />
+                  {beforePic ? (
+                    <span className="relative block">
+                      <button onClick={() => beforeInput.current?.click()} aria-label="Change the Before picture" className="block overflow-hidden rounded-[10px] shadow ring-2 ring-white">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- the person's own photo, not uploaded yet */}
+                        <img src={beforePic.url} alt="Before" className="h-20 w-[60px] bg-[#f1efeb] object-cover" />
+                        <span className="absolute inset-x-0 bottom-0 bg-black/55 py-0.5 text-center text-[10px] font-semibold text-white">Before</span>
+                      </button>
+                      <button
+                        onClick={() => setBefore(null)}
+                        aria-label="Remove the Before picture"
+                        className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#121821] text-[11px] text-white shadow"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => beforeInput.current?.click()}
+                      title="Add a Before picture"
+                      className="rounded-full bg-white/95 px-3.5 py-1.5 text-[12px] font-semibold text-[#121821] shadow"
+                    >
+                      ＋ Before
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="absolute right-3 top-3 flex gap-2">
                 <button onClick={editPicture} className="rounded-full bg-[#121821] px-3.5 py-1.5 text-[12px] font-semibold text-white shadow">
                   Edit
@@ -708,6 +759,7 @@ function CreatePost() {
                   <button
                     onClick={() => {
                       setPicture(null);
+                      setBefore(null);
                       setBoard(null);
                       setItems([]);
                     }}
@@ -1087,6 +1139,7 @@ function CreatePost() {
         {previewing && picture && (
           <PostPreview
             imageUrl={picture.url}
+            beforeUrl={!editId && !video ? beforePic?.url : undefined}
             videoUrl={video?.url ?? postedVideo ?? undefined}
             progress={sent}
             username={access.username}

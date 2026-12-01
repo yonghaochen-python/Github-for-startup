@@ -293,9 +293,16 @@ const parseBoard = (json: string | null): StoredBoard | null => {
 export const boardKeys = (json: string | null): string[] => [...new Set((parseBoard(json)?.layers ?? []).map((l) => l.src).filter((k) => k.startsWith("private/board/")))];
 
 /** Every stored picture of a post: its own, its pieces', and its layout's. */
-export const postStorageKeys = (post: { imageKey: string; board: string | null; videoKey?: string | null; items: { imageKey: string | null }[] }): string[] => [
+export const postStorageKeys = (post: {
+  imageKey: string;
+  board: string | null;
+  videoKey?: string | null;
+  beforeKey?: string | null;
+  items: { imageKey: string | null }[];
+}): string[] => [
   post.imageKey,
   ...(post.videoKey ? [post.videoKey] : []),
+  ...(post.beforeKey ? [post.beforeKey] : []),
   ...post.items.map((i) => i.imageKey).filter((k): k is string => Boolean(k)),
   ...boardKeys(post.board),
 ];
@@ -306,9 +313,12 @@ export async function createPost(
   picture: File,
   data: NewPost,
   itemPictures: ItemPictures = new Map(),
-  board: { raw: unknown; pictures: BoardPictures } | null = null
+  board: { raw: unknown; pictures: BoardPictures } | null = null,
+  /** A before/after post's Before picture (not for video posts). */
+  before: File | null = null
 ): Promise<string> {
   const { width, height } = checkPicture(picture, data);
+  if (before && (!IMAGE_TYPES[before.type] || before.size > POST_IMAGE_MAX_BYTES)) throw new Error("The Before picture couldn't be used.");
   // A video post: the video must be one this person just sent, not used by any post.
   const videoKey = data.videoKey ? String(data.videoKey) : null;
   if (videoKey && !(await canClaimVideo(userId, videoKey))) throw new Error("Please add the video again.");
@@ -316,6 +326,7 @@ export async function createPost(
   const items = await cleanItems(userId, data.items, itemPictures);
   const imageKey = await putImage("post-", new Uint8Array(await picture.arrayBuffer()), picture.type);
   const itemKeys = await itemImageKeys(userId, items);
+  const beforeKey = before && !videoKey ? await putImage("postbefore-", new Uint8Array(await before.arrayBuffer()), before.type) : null;
   const post = await prisma.post.create({
     data: {
       userId,
@@ -328,6 +339,7 @@ export async function createPost(
       board: board ? await saveBoard(userId, board.raw, board.pictures) : null,
       videoKey,
       videoMs,
+      beforeKey,
       items: { create: itemRows(items, itemKeys) },
     },
     select: { id: true },
@@ -349,7 +361,7 @@ export async function updatePost(
 ): Promise<boolean> {
   const post = await prisma.post.findUnique({
     where: { id: postId },
-    select: { userId: true, status: true, imageKey: true, board: true, videoKey: true, items: { select: { id: true, imageKey: true, closetItemId: true } } },
+    select: { userId: true, status: true, imageKey: true, board: true, videoKey: true, beforeKey: true, items: { select: { id: true, imageKey: true, closetItemId: true } } },
   });
   if (!post || post.userId !== userId || post.status === "removed") return false;
   // A video post keeps its video and cover; only the words and pieces change.
@@ -379,7 +391,7 @@ export async function updatePost(
   ]);
   // What the post no longer uses.
   const before = postStorageKeys(post);
-  const now = new Set(postStorageKeys({ imageKey, board: newBoard, videoKey: post.videoKey, items: itemKeys.map((k) => ({ imageKey: k })) }));
+  const now = new Set(postStorageKeys({ imageKey, board: newBoard, videoKey: post.videoKey, beforeKey: post.beforeKey, items: itemKeys.map((k) => ({ imageKey: k })) }));
   const unused = before.filter((k) => !now.has(k));
   if (unused.length) await env.UPLOADS.delete(unused).catch(() => {});
   return true;
@@ -432,6 +444,7 @@ export const postSelect = {
   userId: true,
   imageKey: true,
   videoKey: true,
+  beforeKey: true,
   width: true,
   height: true,
   caption: true,
@@ -456,6 +469,7 @@ export function toPublic(row: NonNullable<PostRow>, viewer?: { id: string; role:
     id: row.id,
     imageUrl: `/uploads/${row.imageKey}`,
     ...(row.videoKey ? { videoUrl: `/uploads/${row.videoKey}` } : {}),
+    ...(row.beforeKey && !row.videoKey ? { beforeUrl: `/uploads/${row.beforeKey}` } : {}),
     width: row.width,
     height: row.height,
     caption: row.caption,
@@ -521,7 +535,7 @@ export async function postsBy(username: string, viewer?: { id: string; role: str
 
 /** Deletes a post and its pictures (by its owner or an admin). */
 export async function deletePost(id: string, actor: { id: string; role: string }): Promise<boolean> {
-  const post = await prisma.post.findUnique({ where: { id }, select: { userId: true, imageKey: true, board: true, videoKey: true, items: { select: { imageKey: true } } } });
+  const post = await prisma.post.findUnique({ where: { id }, select: { userId: true, imageKey: true, board: true, videoKey: true, beforeKey: true, items: { select: { imageKey: true } } } });
   if (!post || (post.userId !== actor.id && actor.role !== "admin")) return false;
   await prisma.post.delete({ where: { id } });
   await env.UPLOADS.delete(postStorageKeys(post)).catch(() => {});
@@ -530,7 +544,7 @@ export async function deletePost(id: string, actor: { id: string; role: string }
 
 /** Every post of an account and their pictures (account deleted). */
 export async function deleteAllPosts(userId: string): Promise<void> {
-  const posts = await prisma.post.findMany({ where: { userId }, select: { imageKey: true, board: true, videoKey: true, items: { select: { imageKey: true } } } });
+  const posts = await prisma.post.findMany({ where: { userId }, select: { imageKey: true, board: true, videoKey: true, beforeKey: true, items: { select: { imageKey: true } } } });
   const keys = posts.flatMap(postStorageKeys);
   for (let i = 0; i < keys.length; i += 1000) await env.UPLOADS.delete(keys.slice(i, i + 1000)).catch(() => {});
 }

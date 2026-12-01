@@ -30,7 +30,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Something was wrong with the post." }, { status: 400, headers: noStore });
   }
   try {
-    const id = await createPost(user.id, picture, parsed.data, parsed.itemPictures, parsed.board);
+    const before = form.get("before");
+    const id = await createPost(user.id, picture, parsed.data, parsed.itemPictures, parsed.board, before instanceof File ? before : null);
     await track(user.id, "post_created");
     return NextResponse.json({ id }, { status: 201, headers: noStore });
   } catch (err) {

@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { Dialog } from "@/components/Dialog";
+import { BeforeAfter } from "@/components/feed/BeforeAfter";
 
 /**
  * The post as people will see it on Discover (the picture first, the words underneath), with the last check before it
@@ -9,6 +10,7 @@ import { Dialog } from "@/components/Dialog";
  */
 export function PostPreview({
   imageUrl,
+  beforeUrl,
   videoUrl,
   progress = null,
   username,
@@ -24,6 +26,8 @@ export function PostPreview({
   children,
 }: {
   imageUrl: string;
+  /** A before/after post: its Before picture (shown with the slider, as on Discover). */
+  beforeUrl?: string;
   /** A video post: shown playing (muted), as on Discover. */
   videoUrl?: string;
   /** Sending the video: 0–1. */
@@ -47,6 +51,8 @@ export function PostPreview({
         <div className="bg-[#0b0f14]">
           {videoUrl ? (
             <video src={videoUrl} poster={imageUrl} autoPlay muted loop playsInline className="mx-auto max-h-[52dvh] w-auto object-contain" />
+          ) : beforeUrl ? (
+            <BeforeAfter before={beforeUrl} after={imageUrl} alt="Your post" className="aspect-[3/4] max-h-[52dvh] w-full" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- the person's own picture, not uploaded yet
             <img src={imageUrl} alt="Your post" className="mx-auto max-h-[52dvh] w-auto object-contain" />

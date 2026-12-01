@@ -15,6 +15,7 @@ import { TryThisOutfit } from "@/components/feed/TryThisOutfit";
 import { CommentList } from "@/components/feed/Comments";
 import { FollowButton } from "@/components/feed/FollowButton";
 import { ShopLink } from "@/components/feed/PiecesSheet";
+import { BeforeAfter } from "@/components/feed/BeforeAfter";
 
 /** One outfit post: big photo, who posted it, caption, tags and pieces. Open to everyone. */
 export default function PostPage() {
@@ -86,6 +87,14 @@ export default function PostPage() {
         <div className="mt-3 overflow-hidden rounded-[18px] bg-[#f1efeb]">
           {post.videoUrl ? (
             <video src={post.videoUrl} poster={post.imageUrl} controls autoPlay muted loop playsInline preload="metadata" aria-label={post.caption ?? "Outfit video"} className="mx-auto max-h-[80dvh] w-auto" />
+          ) : post.beforeUrl ? (
+            <BeforeAfter
+              before={post.beforeUrl}
+              after={post.imageUrl}
+              alt={post.caption ?? "Outfit"}
+              className="w-full"
+              style={{ aspectRatio: `${post.width} / ${post.height}` }}
+            />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- a public post picture
             <img src={post.imageUrl} alt={post.caption ?? "Outfit"} width={post.width} height={post.height} className="h-auto w-full" />

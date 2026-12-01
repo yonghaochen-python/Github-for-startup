@@ -5,7 +5,7 @@ import Link from "next/link";
 import { REPORT_REASONS } from "@/lib/postRules";
 import { btnPrimary, btnSecondary } from "@/components/ui";
 
-type Queued = { id: string; imageUrl: string; caption: string | null; status: string; createdAt: string; username: string | null; reports: { reason: string; note: string | null }[] };
+type Queued = { id: string; imageUrl: string; beforeUrl?: string | null; caption: string | null; status: string; createdAt: string; username: string | null; reports: { reason: string; note: string | null }[] };
 const reasonLabel = (r: string) => REPORT_REASONS.find((x) => x.value === r)?.label ?? r;
 
 /** Admin: posts waiting for review (hidden after reports, or with open reports): restore, remove or dismiss. */
@@ -34,6 +34,11 @@ export function PostsAdmin() {
           <li key={p.id} className="flex gap-3 rounded-[16px] bg-white p-3 shadow-[0_1px_0_rgba(18,24,33,0.03),0_10px_28px_rgba(18,30,45,0.05)]">
             {/* eslint-disable-next-line @next/next/no-img-element -- a post under review */}
             <img src={p.imageUrl} alt="" className="h-28 w-20 shrink-0 rounded-[10px] bg-[#f1efeb] object-cover" />
+            {/* A before/after post's Before picture is reviewed too. */}
+            {p.beforeUrl && (
+              // eslint-disable-next-line @next/next/no-img-element -- a post under review
+              <img src={p.beforeUrl} alt="Before" title="Before" className="h-28 w-20 shrink-0 rounded-[10px] bg-[#f1efeb] object-cover opacity-90" />
+            )}
             <div className="min-w-0 flex-1 text-[12.5px] text-[#26313a]">
               <p>
                 <Link href={`/p/${p.id}`} className="font-semibold underline-offset-4 hover:underline">
