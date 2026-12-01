@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { LandingDiscover } from "@/components/landing/LandingDiscover";
+import { TryItFree } from "@/components/landing/TryItFree";
 import { btnPrimary, btnSecondary } from "@/components/ui";
-import { ArrowRightIcon } from "@/components/Icons";
 import { SAMPLE_CLOSET } from "@/lib/sampleCloset";
 
 /**
@@ -18,9 +18,8 @@ export function LandingHero({ title, children }: { title: React.ReactNode; child
             {title}
           </h1>
           <div className="mt-9 flex flex-wrap items-center gap-3">
-            <Link href="/try" className={`${btnPrimary} min-h-[52px] px-7 text-[15px]`}>
-              Try It Free <ArrowRightIcon className="h-4 w-4" />
-            </Link>
+            {/* About half the time it offers a free try-on on the visitor's own photo (see TryItFree). */}
+            <TryItFree className={`${btnPrimary} min-h-[52px] px-7 text-[15px]`} />
             <Link href="/login?create=1" className={btnSecondary}>
               Create Account
             </Link>

@@ -207,6 +207,11 @@ export async function computeAdminStats(from: Date, to: Date) {
       adminMicros: photoUses.filter((c) => adminIds.has(c.userId)).length * PHOTO_TRYON_MICROS + fromEvents("tryon_extra_cost").adminMicros,
       reused: withName("tryon_reused").length,
     },
+    // Visitors' free try-ons on their own photo (no account): an estimate at the set rate, like photo try-ons.
+    (() => {
+      const g = fromEvents("guest_tryon");
+      return { key: "guest_tryon", label: "Free try-on on you", made: g.made, costMicros: 0, estimatedMicros: g.costMicros, adminMicros: 0, reused: null };
+    })(),
     { key: "tryon_check", label: "Try-on check", ...fromEvents("ai_cost_tryon_check"), estimatedMicros: 0, reused: null },
     { key: "ask", label: "Ask Virm", ...fromEvents("ai_cost_ask"), estimatedMicros: 0, reused: null },
     {

@@ -540,3 +540,16 @@ model StyleFeedback {
 
   @@unique([userId, target])
 }
+
+/// "See it on you": a visitor's one free photo try-on (no account). Only limits are kept: one-way codes for the browser
+/// and network, the outcome (reserved | done) and the time. Never the photo or the result.
+model GuestTry {
+  id        String   @id @default(cuid())
+  browser   String
+  network   String?
+  status    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([browser])
+}

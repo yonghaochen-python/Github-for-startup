@@ -52,6 +52,8 @@ export type EventName =
   /** Photo try-on: extra paid calls beyond the one counted with the credit (the automatic second try), at the set rate
    * in costMicros. */
   | "tryon_extra_cost"
+  /** "See it on you": a visitor's free photo try-on (no account), at the set rate in costMicros. */
+  | "guest_tryon"
   /** Photo try-on: the AI check of a new picture (Claude, real cost in costMicros). */
   | "ai_cost_tryon_check"
   /** Ask Virm: a question answered (counted for the monthly allowance), and its real Claude cost. */
