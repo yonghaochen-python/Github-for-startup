@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { WhatsNewSection } from "@/components/WhatsNew";
+import { LandingDiscover } from "@/components/landing/LandingDiscover";
 import { btnPrimary, btnSecondary } from "@/components/ui";
 import { ArrowRightIcon } from "@/components/Icons";
 import { SAMPLE_CLOSET } from "@/lib/sampleCloset";
@@ -28,8 +28,8 @@ export function LandingHero({ title, children }: { title: React.ReactNode; child
         </div>
         {children}
       </section>
-      {/* NEW · Photo virtual try-on (the same on both pages, so the test stays fair). */}
-      <WhatsNewSection />
+      {/* NEW · Discover (the same on both pages, so the test stays fair). */}
+      <LandingDiscover />
     </main>
   );
 }
