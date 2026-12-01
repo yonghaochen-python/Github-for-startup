@@ -185,7 +185,7 @@ export async function computeAdminStats(from: Date, to: Date) {
   const photoUses = credits.filter((c) => c.kind === "photo" && !c.requestId.startsWith("studio-"));
   const liveUses = credits.filter((c) => c.kind === "live");
   const liveSeconds = (note: string | null) => {
-    const m = /^seconds:(\d+)$/.exec(note ?? "");
+    const m = /^seconds:(\d+)(?:;|$)/.exec(note ?? "");
     return m ? Math.min(MAX_LIVE_SECONDS, Number(m[1])) : null;
   };
   const realReports = reports.filter((r) => r.status === "ready" && !r.practice);

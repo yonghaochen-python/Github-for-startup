@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   } catch (res) {
     return asResponse(res);
   }
-  const body = (await request.json().catch(() => ({}))) as { sessionId?: unknown; outcome?: unknown; seconds?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { sessionId?: unknown; outcome?: unknown; seconds?: unknown; reason?: unknown };
   if (typeof body.sessionId !== "string" || !/^live-[0-9a-f-]{36}$/.test(body.sessionId) || !["connected", "failed", "ended"].includes(String(body.outcome))) {
     return NextResponse.json({ error: "Bad report." }, { status: 400, headers: noStore });
   }
@@ -27,7 +27,8 @@ export async function POST(request: Request) {
     const seconds = Math.max(0, Math.min(MAX_LIVE_SECONDS, Math.round(Number(body.seconds) || 0)));
     const noted = await prisma.creditEntry.updateMany({
       where: { userId: user.id, requestId: body.sessionId, kind: "live", status: "completed", note: null },
-      data: { note: `seconds:${seconds}` },
+      // Why it ended early, when the live service ended it (e.g. "insufficient_credits"), for the admin dashboard.
+      data: { note: `seconds:${seconds}${typeof body.reason === "string" && /^[a-z_]{1,40}$/.test(body.reason) ? `;ended:${body.reason}` : ""}` },
     });
     return NextResponse.json({ ok: true, changed: noted.count > 0 }, { headers: noStore });
   }

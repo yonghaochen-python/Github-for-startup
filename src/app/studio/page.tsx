@@ -1354,7 +1354,23 @@ export default function StudioPage() {
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] xl:grid-cols-[minmax(0,1fr)_minmax(0,430px)]">
           {/* The mirror: Live (the camera) or Photo (the saved photo or its try-on), in the same frame. */}
           {mode === "live" ? (
-            <LiveTryOn outfit={pieces} picks={pieces.filter((p) => p.id.startsWith("shop-")) as ShopPick[]} />
+            <LiveTryOn
+              outfit={pieces}
+              picks={pieces.filter((p) => p.id.startsWith("shop-")) as ShopPick[]}
+              side={
+                pieces.length > 0 ? (
+                  <MirrorPieces
+                    pieces={pieces}
+                    replacing={replacing}
+                    onReplace={startReplace}
+                    onRemove={(piece) => removePiece(piece)}
+                    lockedId={lockedId}
+                    onUnlock={() => setStyled(null)}
+                    className="flex-1 justify-center px-2 py-4 sm:px-3"
+                  />
+                ) : null
+              }
+            />
           ) : (
           <section
             aria-label="Your look"
