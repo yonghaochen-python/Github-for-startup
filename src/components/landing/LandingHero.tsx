@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LandingDiscover } from "@/components/landing/LandingDiscover";
 import { TryItFree } from "@/components/landing/TryItFree";
+import { ShareQr } from "@/components/landing/ShareQr";
 import { btnPrimary, btnSecondary } from "@/components/ui";
 import { SAMPLE_CLOSET } from "@/lib/sampleCloset";
 
@@ -29,6 +30,8 @@ export function LandingHero({ title, children }: { title: React.ReactNode; child
       </section>
       {/* NEW · Discover (the same on both pages, so the test stays fair). */}
       <LandingDiscover />
+      {/* Share Virm: a QR code in the bottom-left corner (the same on both pages). */}
+      <ShareQr />
     </main>
   );
 }
