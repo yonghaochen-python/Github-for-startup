@@ -34,15 +34,30 @@ type Ai = "off" | "confirm" | "countdown" | "connecting" | "on";
 /** After a session: the recorded AI video (kept in memory only), or why there's no replay. */
 type Replay = { file: File; url: string } | { failed: string };
 
+/** Why the live service ended a session early, in plain words (shown on the start screen). */
+function endedMessage(reason: string): string {
+  switch (reason) {
+    case "moderation_violation":
+    case "policy_violation":
+      return "Live try-on stopped: the live service flagged the camera picture. Try again with a plain background.";
+    case "insufficient_credits":
+      return "Live try-on is unavailable right now. Please try again later.";
+    case "session_limit":
+      return "Live try-on is busy right now. Please try again in a minute.";
+    default:
+      return "Live try-on was stopped by the live service. Please try again.";
+  }
+}
+
 const nameOf = (piece: ClothingItem & { color?: string }) => garmentName({ description: piece.description, color: piece.color });
 
 /** Tells the server how a live session went, for its reserved credit (sent even if the page is closing). */
-function reportSession(sessionId: string | null, outcome: "connected" | "failed" | "ended", seconds?: number) {
+function reportSession(sessionId: string | null, outcome: "connected" | "failed" | "ended", seconds?: number, reason?: string) {
   if (!sessionId) return;
   fetch("/api/live/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sessionId, outcome, seconds }),
+    body: JSON.stringify({ sessionId, outcome, seconds, reason }),
     keepalive: true,
   }).catch(() => {});
 }
@@ -102,7 +117,10 @@ const OFF = "M5 5l14 14M8 6h7l2 2h3v9M20 19H4V8h3";
 export function LiveTryOn({
   outfit,
   picks = [],
+  side,
 }: {
+  /** Shown down the left of the camera: the look's pieces (as in the Photo mirror). */
+  side?: React.ReactNode;
   /** The Studio's current look. */
   outfit: ClothingItem[];
   /** Pieces brought from Shopping (their store links show below the mirror). */
@@ -186,11 +204,12 @@ export function LiveTryOn({
   }, []);
 
   /** Ends the AI session (nothing more is used once it's stopped). */
-  const stopAi = useCallback(() => {
-    // How long the AI session really ran (Decart charges by the second), for the cost on the admin dashboard.
+  const stopAi = useCallback((reason?: string) => {
+    // How long the AI session really ran (Decart charges by the second), for the cost on the admin dashboard, and why
+    // it ended when that wasn't time running out or Stop.
     const live = liveRef.current;
     liveRef.current = null;
-    if (live) reportSession(live.id, "ended", Math.round((Date.now() - live.at) / 1000));
+    if (live) reportSession(live.id, "ended", Math.round((Date.now() - live.at) / 1000), reason);
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     rtRef.current?.disconnect();
@@ -204,9 +223,9 @@ export function LiveTryOn({
    * let go with the session, which would otherwise leave a black frame. A message, if any, shows there.
    */
   const endAi = useCallback(
-    (message?: string) => {
+    (message?: string, reason?: string) => {
       finishRecording(true);
-      stopAi();
+      stopAi(reason);
       stopCamera();
       setSource("none");
       setCameraError(message ?? null);
@@ -306,8 +325,17 @@ export function LiveTryOn({
       liveRef.current = { id: sessionId, at: Date.now() };
       connected = true;
       setRatedSession(sessionId);
-      rt.on("sessionEnded", () => endAi());
-      rt.on("error", (err) => endAi(err.message || "Live try-on stopped."));
+      // Ended by the live service (before the time ran out): say why, instead of just disappearing.
+      rt.on("sessionEnded", (e) => endAi(endedMessage(e.reason), e.reason));
+      // An error while still connected (a piece's picture refused, a passing hiccup) keeps the session going; only a
+      // lost connection ends it.
+      rt.on("error", (err) => {
+        if (rtRef.current === rt && rt.isConnected()) {
+          setPieceError("Something didn't update. The session is still running.");
+          return;
+        }
+        endAi("Live try-on lost its connection. Please try again.", "error");
+      });
       // Our own stop at the limit (Decart ends it too).
       let left = token.maxSeconds ?? 20;
       setSecondsLeft(left);
@@ -405,7 +433,12 @@ export function LiveTryOn({
   return (
       // The same white card as the Photo mirror; only the picture area is the dark camera glass.
       <section aria-label="Live mirror" className="relative min-w-0 self-start overflow-hidden rounded-[22px] bg-white shadow-[0_1px_0_rgba(18,24,33,0.03),0_14px_36px_rgba(18,30,45,0.06)]">
-        <div className={`${mirrorFrame} overflow-hidden`} style={STAGE_BG}>
+        <div
+          className={`${mirrorFrame} overflow-hidden ${side ? "grid grid-cols-[minmax(84px,26%)_minmax(0,1fr)] bg-[linear-gradient(180deg,#f9f8f5_0%,#eeece7_100%)] md:grid-cols-[minmax(170px,24%)_minmax(0,1fr)]" : ""}`}
+        >
+          {/* The look's pieces down the left, as in the Photo mirror (they stay while the session runs). */}
+          {side && <div className="flex min-h-0 flex-col overflow-y-auto border-r border-black/[0.05] [scrollbar-width:none]">{side}</div>}
+          <div className={side ? "relative min-h-0 min-w-0 overflow-hidden" : "absolute inset-0"} style={STAGE_BG}>
           {source === "camera" && (
             <video
               ref={videoRef}
@@ -487,6 +520,7 @@ export function LiveTryOn({
               </button>
             </div>
           )}
+          </div>
         </div>
 
         {/* Below the mirror, like Photo's Try On bar: store links, the AI controls, and what Live does. */}
