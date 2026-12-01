@@ -86,6 +86,9 @@ const fieldClass =
  * Enhance with AI, Remove background, Remove, and Wear it, which puts it on the mirror). `onItems` hears the closet
  * whenever it changes (added, edited, removed, new picture), so Studio stays in step.
  */
+/** Sent when new pieces have finished their clean-up (cut-out or Enhance), so other parts of the page can reload. */
+export const CLOSET_CHANGED_EVENT = "virm:closet-changed";
+
 export function ClosetView({
   onWear,
   wornIds,
@@ -264,6 +267,9 @@ export function ClosetView({
     }
     setEnhancingNew(new Set());
     await cutOut(notRemade);
+    // Studio's own copy of the closet (its picks and closet panel) refreshes too: this can finish after the closet
+    // panel has closed.
+    window.dispatchEvent(new Event(CLOSET_CHANGED_EVENT));
   }
 
   // Pieces removed but still in their Undo time: deleted for real when it runs out, or right away if the page is left.

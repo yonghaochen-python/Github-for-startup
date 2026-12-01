@@ -39,7 +39,7 @@ import { readShopTryOns } from "@/lib/shopWishlist";
 import { TRY_POST_KEY, type TryPostHandoff } from "@/lib/postRules";
 import { Tips, useTourPending, type Tip } from "@/components/Tips";
 import { Feedback } from "@/components/Feedback";
-import { ClosetView, PIECE_DRAG_TYPE } from "@/components/closet/ClosetView";
+import { CLOSET_CHANGED_EVENT, ClosetView, PIECE_DRAG_TYPE } from "@/components/closet/ClosetView";
 import { createPortal } from "react-dom";
 import { Dialog } from "@/components/Dialog";
 
@@ -200,6 +200,13 @@ export default function StudioPage() {
       .then((items) => !stale() && setCloset(items))
       .catch(() => !stale() && setClosetFailed(true));
   }
+
+  // New pieces finished their clean-up (maybe after the closet panel closed): show the cleaned-up pictures.
+  useEffect(() => {
+    const reload = () => loadCloset();
+    window.addEventListener(CLOSET_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(CLOSET_CHANGED_EVENT, reload);
+  }, []);
 
   // Try again by itself when the connection comes back.
   useEffect(() => {
@@ -1324,6 +1331,9 @@ export default function StudioPage() {
                   startFromPhoto={addFromPhoto}
                   onPhotoDone={() => {
                     // Back to the mirror with their new clothes; the closet opens again when they choose it.
+                    // The closet panel closes before its own reload finishes, so Studio loads the closet itself: the
+                    // pieces just added show right away (they were saved before this window closed).
+                    loadCloset();
                     setClosetOpen(false);
                     setPhonePanel("outfit");
                   }}
@@ -1547,6 +1557,9 @@ export default function StudioPage() {
                   startFromPhoto={addFromPhoto}
                   onPhotoDone={() => {
                     // Back to the mirror with their new clothes; the closet opens again when they choose it.
+                    // The closet panel closes before its own reload finishes, so Studio loads the closet itself: the
+                    // pieces just added show right away (they were saved before this window closed).
+                    loadCloset();
                     setClosetOpen(false);
                     setPhonePanel("outfit");
                   }}
