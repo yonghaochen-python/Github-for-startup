@@ -61,7 +61,7 @@ export async function matchPost(postId: string, viewer: { id: string; role: stri
   if (post.status !== "published" && post.userId !== viewer.id && viewer.role !== "admin") return null;
 
   const closet: Candidate[] = await prisma.clothingItem.findMany({
-    where: { userId: viewer.id },
+    where: { userId: viewer.id, owned: true },
     select: { id: true, imageUrl: true, category: true, layeringRole: true, color: true, description: true, brand: true },
   });
   const used = new Set<string>();

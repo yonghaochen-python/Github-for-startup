@@ -39,7 +39,7 @@ import { readShopTryOns } from "@/lib/shopWishlist";
 import { TRY_POST_KEY, type TryPostHandoff } from "@/lib/postRules";
 import { Tips, useTourPending, type Tip } from "@/components/Tips";
 import { Feedback } from "@/components/Feedback";
-import { CLOSET_CHANGED_EVENT, ClosetView, PIECE_DRAG_TYPE } from "@/components/closet/ClosetView";
+import { CLOSET_CHANGED_EVENT, ClosetView, PIECE_DRAG_TYPE, isOwned } from "@/components/closet/ClosetView";
 import { createPortal } from "react-dom";
 import { Dialog } from "@/components/Dialog";
 
@@ -141,7 +141,13 @@ export default function StudioPage() {
   // A photo try-on of a look with Shopping pieces: not a saved outfit, so it's kept here only, for those pieces.
   const [shopTry, setShopTry] = useState<{ key: string; result: TryOnResult } | null>(null);
 
-  const [closet, setCloset] = useState<ClothingItem[] | null>(null);
+  const [closet, setClosetState] = useState<ClothingItem[] | null>(null);
+  // Closet pieces moved to Unowned: still wearable here, but never used for picks or styling.
+  const [unownedCloset, setUnownedCloset] = useState<ClothingItem[]>([]);
+  const setCloset = (all: ClothingItem[]) => {
+    setClosetState(all.filter(isOwned));
+    setUnownedCloset(all.filter((i) => !isOwned(i)));
+  };
   // The colors from the AI Stylist profile (null without one; undefined while loading). Read only, never generated.
   const [palette, setPalette] = useState<Palette | null | undefined>(undefined);
   // Their whole profile and their own ♥ / ✕ choices, as a lean for the free picks (null: nothing to lean on).
@@ -192,7 +198,7 @@ export default function StudioPage() {
 
   function loadCloset(stale: () => boolean = () => false) {
     setClosetFailed(false);
-    fetchWithRetry("/api/closet/items")
+    fetchWithRetry("/api/closet/items?all=1")
       .then(async (res) => {
         if (!res.ok) throw new Error("closet");
         return ((await res.json()) as { items?: ClothingItem[] }).items ?? [];
@@ -1136,7 +1142,7 @@ export default function StudioPage() {
 
   /** A piece dropped on the mirror (from the closet, the panel or Unowned): worn, unless it's on already. */
   function wearById(id: string) {
-    const piece = (closet ?? []).find((c) => c.id === id) ?? shopPicks.find((p) => p.id === id) ?? shopTryOns.find((p) => p.id === id);
+    const piece = (closet ?? []).find((c) => c.id === id) ?? unownedCloset.find((c) => c.id === id) ?? shopPicks.find((p) => p.id === id) ?? shopTryOns.find((p) => p.id === id);
     if (piece && !pieceIds.has(id)) pick(piece);
   }
   // Ask Virm: it sees what's worn here, and its Try on buttons put a piece on and try the look on (from another page,

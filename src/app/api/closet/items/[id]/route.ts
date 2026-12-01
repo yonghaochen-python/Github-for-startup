@@ -21,7 +21,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/closet/ite
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const data: Record<string, string | null> = {};
+  const data: Record<string, string | boolean | null> = {};
   const b = body as Record<string, unknown>;
 
   if ("category" in b) {
@@ -61,6 +61,12 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/closet/ite
       }
       data[field] = b[field].trim();
     }
+  }
+
+  // My clothes (owned) or Unowned.
+  if ("owned" in b) {
+    if (typeof b.owned !== "boolean") return NextResponse.json({ error: "Invalid owned." }, { status: 400 });
+    data.owned = b.owned;
   }
 
   // The brand is optional: an empty value clears it.

@@ -19,7 +19,6 @@ import { keepItemBackground, removeBackgroundPreferred, removeBackgroundsAfterAd
 import { warmUpCutout } from "@/lib/cutout";
 import { DRIFT_WARNING, keepEnhancement, previewEnhancement, showPicture, type EnhancePreview } from "@/lib/enhanceClient";
 import { ShelfRow } from "@/components/ShelfRow";
-import Link from "next/link";
 
 /** What a dragged closet piece carries (its id), so Studio's mirror can take it. */
 export const PIECE_DRAG_TYPE = "application/x-virm-piece";
@@ -42,6 +41,8 @@ export type ClothingItem = {
   /** AI enhancement (everyone, within a monthly allowance): the piece's own picture, and the AI-tidied one (imageUrl is the one shown). */
   plainUrl?: string | null;
   enhancedUrl?: string | null;
+  /** false = in Unowned (moved there from My clothes); missing or true = owned. */
+  owned?: boolean;
 };
 
 type EditForm = Pick<
@@ -66,6 +67,8 @@ const FORMALITY_LABELS: Record<string, string> = {
   athletic: "Athletic / active",
 };
 
+/** In My clothes (not moved to Unowned). */
+export const isOwned = (item: object) => (item as { owned?: boolean }).owned !== false;
 const isPlaceholder = (item: ClothingItem) => item.description.startsWith("Demo item");
 /** A picture whose background was removed (see src/lib/images.ts). */
 const isCutout = (item: ClothingItem) => item.imageUrl.startsWith("/uploads/cut-");
@@ -140,8 +143,11 @@ export function ClosetView({
   const [fromPhoto, setFromPhoto] = useState(startFromPhoto);
   const [dropping, setDropping] = useState(false);
   const takesFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
-  // My clothes (the closet) or Unowned (pieces tried on from Shopping).
+  // My clothes (owned pieces) or Unowned (pieces moved there, and any tried on from Shopping).
   const [view, setView] = useState<"owned" | "unowned">("owned");
+  // A closet piece being dragged (the other tab lights up to take it), and the tab it's over.
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dropTab, setDropTab] = useState<"owned" | "unowned" | null>(null);
   const [lastAddRequest, setLastAddRequest] = useState(addRequest);
   if (addRequest !== lastAddRequest) {
     setLastAddRequest(addRequest);
@@ -151,7 +157,7 @@ export function ClosetView({
 
   async function loadItems() {
     try {
-      const res = await fetchWithRetry("/api/closet/items");
+      const res = await fetchWithRetry("/api/closet/items?all=1");
       if (!res.ok) throw new Error("Failed to load closet");
       const data = (await res.json()) as { items?: ClothingItem[] };
       setItems(data.items ?? []);
@@ -193,9 +199,12 @@ export function ClosetView({
     if (!loading && !loadError) told.current?.(items);
   }, [items, loading, loadError]);
 
+  const ownedItems = useMemo(() => items.filter(isOwned), [items]);
+  const unownedItems = useMemo(() => items.filter((i) => !isOwned(i)), [items]);
+
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((item) => {
+    return ownedItems.filter((item) => {
       if (colorFilter && item.color !== colorFilter) return false;
       if (seasonFilter && item.season !== seasonFilter && item.season !== "all-season") return false;
       if (formalityFilter && item.formality !== formalityFilter) return false;
@@ -203,9 +212,9 @@ export function ClosetView({
       if (!q) return true;
       return [item.description, item.category, item.color, item.material, item.pattern, item.brand ?? ""].some((v) => v.toLowerCase().includes(q));
     });
-  }, [items, colorFilter, seasonFilter, formalityFilter, layerFilter, search]);
+  }, [ownedItems, colorFilter, seasonFilter, formalityFilter, layerFilter, search]);
 
-  const colors = useMemo(() => [...new Set(items.map((i) => i.color).filter(Boolean))].sort(), [items]);
+  const colors = useMemo(() => [...new Set(ownedItems.map((i) => i.color).filter(Boolean))].sort(), [ownedItems]);
   const filtersActive = Boolean(colorFilter || seasonFilter || formalityFilter || layerFilter || search);
   const viewing = items.find((i) => i.id === viewingId) ?? null;
 
@@ -387,6 +396,37 @@ export function ClosetView({
     }
   }
 
+  /** My clothes ⇄ Unowned: moves at once, saved in the background (put back if saving fails). */
+  async function moveTo(item: ClothingItem, owned: boolean) {
+    if (isOwned(item) === owned) return;
+    setError(null);
+    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, owned } : i)));
+    showToast(owned ? "Moved to My clothes" : "Moved to Unowned");
+    const res = await fetch(`/api/closet/items/${item.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ owned }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, owned: !owned } : i)));
+      setError("Couldn't move that piece. Please try again.");
+    }
+  }
+
+  /** Dragging a closet piece: it carries its id; the other tab takes it. */
+  const dragPiece = (item: ClothingItem) => ({
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData(PIECE_DRAG_TYPE, item.id);
+      e.dataTransfer.effectAllowed = "copyMove";
+      setDragging(item.id);
+    },
+    onDragEnd: () => {
+      setDragging(null);
+      setDropTab(null);
+    },
+  });
+  const draggedItem = dragging ? items.find((i) => i.id === dragging) : undefined;
+
   const bar = (
     <div role="tablist" aria-label="Which clothes" className="relative grid min-w-0 flex-1 grid-cols-2 rounded-full bg-[#f1f3f4] p-0.5 sm:max-w-[320px]">
       <span
@@ -401,7 +441,24 @@ export function ClosetView({
           role="tab"
           aria-selected={view === v}
           onClick={() => setView(v)}
-          className={`relative flex h-6 items-center justify-center rounded-full text-[11.5px] font-semibold transition-colors duration-300 ${view === v ? "text-white" : "text-[#4f5b66]"}`}
+          // Drop a closet piece on the other tab to move it there.
+          onDragOver={(e) => {
+            if (!draggedItem || isOwned(draggedItem) === (v === "owned")) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            setDropTab(v);
+          }}
+          onDragLeave={() => setDropTab((t) => (t === v ? null : t))}
+          onDrop={(e) => {
+            e.preventDefault();
+            const piece = items.find((i) => i.id === e.dataTransfer.getData(PIECE_DRAG_TYPE));
+            setDropTab(null);
+            setDragging(null);
+            if (piece) void moveTo(piece, v === "owned");
+          }}
+          className={`relative flex h-6 items-center justify-center rounded-full text-[11.5px] font-semibold transition-colors duration-300 ${view === v ? "text-white" : "text-[#4f5b66]"} ${
+            draggedItem && isOwned(draggedItem) !== (v === "owned") ? (dropTab === v ? "bg-[#121821]/15 ring-2 ring-[#121821]" : "ring-1 ring-dashed ring-[#121821]/50") : ""
+          }`}
         >
           {v === "owned" ? "My clothes" : "Unowned"}
         </button>
@@ -409,65 +466,102 @@ export function ClosetView({
     </div>
   );
 
+  const detail =
+    viewing &&
+        createPortal(
+        <ItemDetail
+          item={viewing}
+          aiEnabled={aiEnabled}
+          reanalyzing={reanalyzingId === viewing.id}
+          onReanalyze={() => handleReanalyze(viewing.id)}
+          onClose={() => setViewingId(null)}
+          onSave={(form) => saveEdit(viewing.id, form)}
+          onDelete={() => handleDelete(viewing)}
+          onMove={() => {
+            void moveTo(viewing, !isOwned(viewing));
+            setViewingId(null);
+          }}
+          startEditing={editMode}
+          backgroundWorking={working.has(viewing.id)}
+          onToggleBackground={() => toggleBackground(viewing)}
+          onItemChange={replaceItem}
+          worn={wornIds.has(viewing.id)}
+          onWear={() => {
+            onWear(viewing);
+            setViewingId(null);
+          }}
+        />,
+          document.body
+        );
+
   if (view === "unowned") {
+    // Pieces moved here from My clothes first, then any tried on from Shopping.
+    const pieces: (ClothingItem | UnownedPiece)[] = [...unownedItems, ...unowned.filter((u) => !items.some((i) => i.id === u.id))];
     return (
       <section aria-label="Unowned">
-        {bar}
-        {unowned.length === 0 ? (
-          <p className="py-6 text-[13.5px] text-[#4f5b66]">
-            Pieces you try on from Shopping show up here.{" "}
-            <Link href="/shop" className="font-semibold text-[#121821] underline underline-offset-4">
-              Browse Shopping
-            </Link>
-          </p>
-        ) : (
-          <>
-            <p className="mb-3 text-[12px] text-[#5d6874]">
-              Tap to wear, tap again to take it off.{" "}
-              <Link href="/shop" className="font-semibold text-[#121821] underline-offset-4 hover:underline">
-                Find more in Shopping
-              </Link>
-            </p>
-            <div className="closet-shelf rounded-[20px] px-4 py-3 sm:rounded-[24px] sm:px-6 sm:py-4">
-              {SHELVES.map(({ value, label }) => {
-                const row = unowned.filter((p) => p.category === value);
-                if (row.length === 0) return null;
-                return (
-                  <ShelfRow key={value} label={label} count={row.length}>
-                    {row.map((piece) => {
-                      const on = wornIds.has(piece.id);
-                      return (
-                        <li key={piece.id} className="relative shrink-0 snap-start">
-                          <button
-                            onClick={() => onWear(piece as unknown as ClothingItem)}
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData(PIECE_DRAG_TYPE, piece.id);
-                              e.dataTransfer.effectAllowed = "copy";
-                            }}
-                            aria-pressed={on}
-                            aria-label={`${on ? "Take off" : "Wear"} ${piece.description}`}
-                            className="group block text-left"
-                          >
-                            <span className={`relative block h-[88px] w-[68px] overflow-hidden rounded-[10px] bg-white sm:h-[112px] sm:w-[86px] ${on ? "ring-2 ring-[#121821]" : ""}`}>
-                              <Image src={piece.imageUrl} alt="" fill unoptimized onError={retryImage} className="object-contain p-1" />
-                              {on && (
-                                <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#121821] text-white">
-                                  <CheckIcon className="h-3 w-3" />
-                                </span>
-                              )}
-                            </span>
-                            {piece.retailer && <span className="mt-1 block w-[68px] truncate text-[10.5px] text-[#5d6874] sm:w-[86px]">{piece.retailer}</span>}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ShelfRow>
-                );
-              })}
-            </div>
-          </>
+        <div className="mb-3 flex items-center gap-1.5">{bar}</div>
+        {error && (
+          <div className="mb-3">
+            <ErrorNote message={error} />
+          </div>
         )}
+        {pieces.length === 0 ? (
+          <p className="py-6 text-[13.5px] text-[#4f5b66]">Drag a piece onto Unowned, or open it and tap Move to Unowned.</p>
+        ) : (
+          <div className="closet-shelf rounded-[20px] px-4 py-3 sm:rounded-[24px] sm:px-6 sm:py-4">
+            {SHELVES.map(({ value, label }) => {
+              const row = pieces.filter((p) => p.category === value);
+              if (row.length === 0) return null;
+              return (
+                <ShelfRow key={value} label={label} count={row.length}>
+                  {row.map((piece) => {
+                    const on = wornIds.has(piece.id);
+                    const mine = items.find((i) => i.id === piece.id);
+                    return (
+                      <li key={piece.id} className="relative shrink-0 snap-start">
+                        <button
+                          onClick={() => onWear(piece as ClothingItem)}
+                          draggable
+                          {...(mine
+                            ? dragPiece(mine)
+                            : {
+                                onDragStart: (e: React.DragEvent) => {
+                                  e.dataTransfer.setData(PIECE_DRAG_TYPE, piece.id);
+                                  e.dataTransfer.effectAllowed = "copy";
+                                },
+                              })}
+                          aria-pressed={on}
+                          aria-label={`${on ? "Take off" : "Wear"} ${piece.description}`}
+                          className="group block text-left"
+                        >
+                          <span className={`relative block h-[88px] w-[68px] overflow-hidden rounded-[10px] bg-white sm:h-[112px] sm:w-[86px] ${on ? "ring-2 ring-[#121821]" : ""}`}>
+                            <Image src={piece.imageUrl} alt="" fill unoptimized onError={retryImage} className="object-contain p-1" />
+                          </span>
+                          {"retailer" in piece && piece.retailer && <span className="mt-1 block w-[68px] truncate text-[10.5px] text-[#5d6874] sm:w-[86px]">{piece.retailer}</span>}
+                        </button>
+                        {on && (
+                          <span aria-hidden className="pointer-events-none absolute left-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#121821] text-white">
+                            <CheckIcon className="h-2.5 w-2.5" />
+                          </span>
+                        )}
+                        {mine && (
+                          <button
+                            onClick={() => setViewingId(mine.id)}
+                            aria-label={`Details of ${mine.description}`}
+                            className="absolute bottom-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white/90 text-[10.5px] font-bold italic text-[#121821] shadow-sm"
+                          >
+                            i
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ShelfRow>
+              );
+            })}
+          </div>
+        )}
+        {detail}
       </section>
     );
   }
@@ -576,7 +670,7 @@ export function ClosetView({
               Try again
             </button>
           </div>
-        ) : items.length === 0 ? (
+        ) : ownedItems.length === 0 ? (
           <EmptyState
             title="Your closet is empty"
             body="Add a photo of one piece, or several laid out together. Virm labels each item, and you can edit before saving."
@@ -675,10 +769,7 @@ export function ClosetView({
                               <button
                                 onClick={() => (editMode ? setViewingId(item.id) : onWear(item))}
                                 draggable={!editMode}
-                                onDragStart={(e) => {
-                                  e.dataTransfer.setData(PIECE_DRAG_TYPE, item.id);
-                                  e.dataTransfer.effectAllowed = "copy";
-                                }}
+                                {...dragPiece(item)}
                                 aria-pressed={editMode ? undefined : on}
                                 aria-label={`${editMode ? "Change" : on ? "Take off" : "Wear"} ${item.description}`}
                                 className={`group block ${editMode ? "animate-[wiggle_0.6s_ease-in-out_infinite]" : ""}`}
@@ -738,28 +829,7 @@ export function ClosetView({
         )}
 
 
-      {viewing &&
-        createPortal(
-        <ItemDetail
-          item={viewing}
-          aiEnabled={aiEnabled}
-          reanalyzing={reanalyzingId === viewing.id}
-          onReanalyze={() => handleReanalyze(viewing.id)}
-          onClose={() => setViewingId(null)}
-          onSave={(form) => saveEdit(viewing.id, form)}
-          onDelete={() => handleDelete(viewing)}
-          startEditing={editMode}
-          backgroundWorking={working.has(viewing.id)}
-          onToggleBackground={() => toggleBackground(viewing)}
-          onItemChange={replaceItem}
-          worn={wornIds.has(viewing.id)}
-          onWear={() => {
-            onWear(viewing);
-            setViewingId(null);
-          }}
-        />,
-          document.body
-        )}
+      {detail}
     </section>
   );
 }
@@ -772,6 +842,7 @@ function ItemDetail({
   onClose,
   onSave,
   onDelete,
+  onMove,
   startEditing,
   backgroundWorking,
   onToggleBackground,
@@ -786,6 +857,8 @@ function ItemDetail({
   onClose: () => void;
   onSave: (form: EditForm) => Promise<boolean>;
   onDelete: () => void;
+  /** My clothes ⇄ Unowned. */
+  onMove: () => void;
   startEditing: boolean;
   backgroundWorking: boolean;
   onToggleBackground: () => void;
@@ -1098,6 +1171,9 @@ function ItemDetail({
                     {reanalyzing ? "Analyzing…" : "Re-analyze with AI"}
                   </button>
                 )}
+                <button onClick={onMove} className={btnSecondary}>
+                  {isOwned(item) ? "Move to Unowned" : "Move to My clothes"}
+                </button>
                 <button onClick={onDelete} className="min-h-[44px] px-2 text-[12.5px] font-semibold text-[#a03a2f] hover:underline">
                   Remove Item
                 </button>
