@@ -24,7 +24,7 @@ export function todayFrom(sent: unknown): string {
 
 export async function closetFor(userId: string): Promise<PlanPiece[]> {
   const rows = await prisma.clothingItem.findMany({
-    where: { userId },
+    where: { userId, owned: true },
     select: { id: true, imageUrl: true, category: true, description: true, layeringRole: true, color: true, season: true, warmth: true, formality: true },
     orderBy: { createdAt: "desc" },
   });

@@ -18,10 +18,12 @@ export async function GET(request: Request) {
     return asResponse(res);
   }
 
+  const all = new URL(request.url).searchParams.get("all") === "1";
   try {
     const items = await withRetry(() =>
       prisma.clothingItem.findMany({
-        where: { userId: user.id },
+        // Owned pieces only, unless ?all=1 (the closet itself, which also shows Unowned).
+        where: { userId: user.id, ...(all ? {} : { owned: true }) },
         orderBy: { createdAt: "desc" },
       })
     );

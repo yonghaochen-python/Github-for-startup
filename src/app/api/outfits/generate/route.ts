@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const closet = await prisma.clothingItem.findMany({ where: { userId: user.id } });
+  const closet = await prisma.clothingItem.findMany({ where: { userId: user.id, owned: true } });
   if (closet.length < 2) {
     return NextResponse.json(
       { error: "Add at least 2 items to your closet before generating outfits." },

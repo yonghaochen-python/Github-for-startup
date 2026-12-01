@@ -98,7 +98,7 @@ async function contextFor(userId: string): Promise<{ text: string; closetIds: Se
   const [profile, closet, choices, saved, plans] = await Promise.all([
     styleProfileFor(userId).catch(() => null),
     prisma.clothingItem.findMany({
-      where: { userId },
+      where: { userId, owned: true },
       orderBy: { createdAt: "desc" },
       take: MAX_CLOSET,
       select: { id: true, category: true, layeringRole: true, color: true, pattern: true, material: true, formality: true, season: true, description: true, brand: true },

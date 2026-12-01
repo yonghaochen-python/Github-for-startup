@@ -214,6 +214,8 @@ model ClothingItem {
   /// Found in a photo: that photo's fingerprint and where the piece was in it ("hash:x,y,w,h"), so the same photo read
   /// again can say which pieces are already in the closet. Empty for pieces added before this, or one by one.
   source       String?
+  /// false = Unowned (moved there from My clothes): still wearable in Studio, left out of outfit ideas and the Planner.
+  owned        Boolean  @default(true)
   createdAt    DateTime @default(now())
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
