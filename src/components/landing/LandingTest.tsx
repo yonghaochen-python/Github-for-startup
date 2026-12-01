@@ -7,7 +7,8 @@ import { isLandingVariant, LANDING_COOKIE, LANDING_COOKIE_DAYS, LANDING_VARIANTS
 
 /**
  * Signed out on "/" while the landing test is on: shows landing A (shopping, female model) or B (your wardrobe,
- * male model), picked at random the first time and kept in a cookie after that. Counts each step once per browser:
+ * male model), picked at random on every visit; the cookie keeps the last one shown, so a sign-up is counted for the
+ * page seen just before it. Counts each step once per browser per page:
  * saw it, tapped Try It Free, tapped Create Account (sign-ups are counted on the server from the cookie).
  * Add ?landing=a or ?landing=b to the address to look at one without being counted.
  */
@@ -38,13 +39,12 @@ export function LandingTest() {
   );
 }
 
-/** The page this browser saw before, or a new random one; ?landing=a|b previews one without counting. */
+/** A new random page on every visit; ?landing=a|b previews one without counting. */
 function pickVariant(): { variant: LandingVariant | null; preview: boolean } {
   if (typeof document === "undefined") return { variant: null, preview: false };
   const asked = new URLSearchParams(window.location.search).get("landing");
   if (isLandingVariant(asked)) return { variant: asked, preview: true };
-  const saved = document.cookie.match(new RegExp(`(?:^|; )${LANDING_COOKIE}=([^;]*)`))?.[1];
-  return { variant: isLandingVariant(saved) ? saved : LANDING_VARIANTS[Math.random() < 0.5 ? 0 : 1], preview: false };
+  return { variant: LANDING_VARIANTS[Math.random() < 0.5 ? 0 : 1], preview: false };
 }
 
 /** Once per browser per step (remembered on this device; if storage is blocked it may count again). */
