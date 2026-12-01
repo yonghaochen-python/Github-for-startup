@@ -127,6 +127,7 @@ function CreatePost() {
   // Before/after (new photo posts only, optional): a second picture shown with a slider against the post's picture.
   const [beforePic, setBefore] = useState<Picture | null>(null);
   const beforeInput = useRef<HTMLInputElement | null>(null);
+  const [beforeOn, setBeforeOn] = useState(false);
   // "Build an outfit": choosing pieces (before the picture is made from them).
   const [building, setBuilding] = useState(false);
   const [source, setSource] = useState<"closet" | "shop">("closet");
@@ -555,7 +556,7 @@ function CreatePost() {
     }
     const form = new FormData();
     if (!editId || pictureChanged) form.append("picture", picture.blob, "post.webp");
-    if (beforePic && !editId && !video) form.append("before", beforePic.blob, "before.webp");
+    if (beforeOn && beforePic && !editId && !video) form.append("before", beforePic.blob, "before.webp");
     // The layout, kept privately so it can be rearranged later. Sent every time there is one: it also says which
     // picture is which piece (by its place in the list), and that changes when pieces are added or taken out.
     if (board) {
@@ -704,53 +705,6 @@ function CreatePost() {
             <div className="relative overflow-hidden rounded-[18px] bg-[#f1efeb]">
               {/* eslint-disable-next-line @next/next/no-img-element -- the person's own photo, not uploaded yet */}
               <img src={picture.url} alt="Your outfit photo" className="mx-auto max-h-[60vh] w-auto" />
-              {/* Before/after: an optional Before picture (new posts). */}
-              {!editId && (
-                <div className="absolute bottom-3 left-3">
-                  <input
-                    ref={beforeInput}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      try {
-                        const next = await preparePicture(file);
-                        urls.current.push(next.url);
-                        setBefore(next);
-                      } catch (err) {
-                        setError(err instanceof Error ? err.message : "Couldn't read that photo.");
-                      }
-                    }}
-                  />
-                  {beforePic ? (
-                    <span className="relative block">
-                      <button onClick={() => beforeInput.current?.click()} aria-label="Change the Before picture" className="block overflow-hidden rounded-[10px] shadow ring-2 ring-white">
-                        {/* eslint-disable-next-line @next/next/no-img-element -- the person's own photo, not uploaded yet */}
-                        <img src={beforePic.url} alt="Before" className="h-20 w-[60px] bg-[#f1efeb] object-cover" />
-                        <span className="absolute inset-x-0 bottom-0 bg-black/55 py-0.5 text-center text-[10px] font-semibold text-white">Before</span>
-                      </button>
-                      <button
-                        onClick={() => setBefore(null)}
-                        aria-label="Remove the Before picture"
-                        className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#121821] text-[11px] text-white shadow"
-                      >
-                        ✕
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => beforeInput.current?.click()}
-                      title="Add a Before picture"
-                      className="rounded-full bg-white/95 px-3.5 py-1.5 text-[12px] font-semibold text-[#121821] shadow"
-                    >
-                      ＋ Before
-                    </button>
-                  )}
-                </div>
-              )}
               <div className="absolute right-3 top-3 flex gap-2">
                 <button onClick={editPicture} className="rounded-full bg-[#121821] px-3.5 py-1.5 text-[12px] font-semibold text-white shadow">
                   Edit
@@ -760,6 +714,7 @@ function CreatePost() {
                     onClick={() => {
                       setPicture(null);
                       setBefore(null);
+                      setBeforeOn(false);
                       setBoard(null);
                       setItems([]);
                     }}
@@ -1028,6 +983,70 @@ function CreatePost() {
               className="mt-5 block w-full resize-none rounded-[14px] bg-white px-3.5 py-3 text-[14px] text-[#121821] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.14)] outline-none focus:shadow-[inset_0_0_0_2px_#121821]"
             />
 
+            {/* Before & after (new photo posts, optional): switched on here, then a Before picture is added. On Discover
+                the post shows the After; holding it shows the Before. */}
+            {!editId && !video && (
+              <div className="mt-4 rounded-[14px] bg-white px-3.5 py-3 shadow-[inset_0_0_0_1px_rgba(18,24,33,0.1)]">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[13.5px] font-semibold text-[#121821]">Before &amp; after</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={beforeOn}
+                    aria-label="Before and after"
+                    onClick={() => {
+                      if (beforeOn) setBefore(null);
+                      setBeforeOn(!beforeOn);
+                    }}
+                    className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${beforeOn ? "bg-[#121821]" : "bg-[#cfd4d9]"}`}
+                  >
+                    <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${beforeOn ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                  </button>
+                </div>
+                <input
+                  ref={beforeInput}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    try {
+                      const next = await preparePicture(file);
+                      urls.current.push(next.url);
+                      setBefore(next);
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Couldn't read that photo.");
+                    }
+                  }}
+                />
+                {beforeOn && (
+                  <div className="mt-3 flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => beforeInput.current?.click()}
+                      aria-label={beforePic ? "Change the Before picture" : "Add a Before picture"}
+                      className="relative flex h-24 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#f1efeb] text-[22px] text-[#5d6874] shadow-[inset_0_0_0_1px_rgba(18,24,33,0.1)]"
+                    >
+                      {beforePic ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- the person's own photo, not uploaded yet
+                        <img src={beforePic.url} alt="Before" className="h-full w-full object-cover" />
+                      ) : (
+                        "＋"
+                      )}
+                      <span className="absolute inset-x-0 bottom-0 bg-black/55 py-0.5 text-center text-[10px] font-semibold text-white">Before</span>
+                    </button>
+                    <span className="relative block h-24 w-[72px] shrink-0 overflow-hidden rounded-[10px] bg-[#f1efeb]">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- the person's own photo, not uploaded yet */}
+                      <img src={picture.url} alt="After" className="h-full w-full object-cover" />
+                      <span className="absolute inset-x-0 bottom-0 bg-black/55 py-0.5 text-center text-[10px] font-semibold text-white">After</span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <p className={`${eyebrow} mt-5`}>Style</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {STYLE_TAGS.map((t) => (
@@ -1139,7 +1158,7 @@ function CreatePost() {
         {previewing && picture && (
           <PostPreview
             imageUrl={picture.url}
-            beforeUrl={!editId && !video ? beforePic?.url : undefined}
+            beforeUrl={beforeOn && !editId && !video ? beforePic?.url : undefined}
             videoUrl={video?.url ?? postedVideo ?? undefined}
             progress={sent}
             username={access.username}
