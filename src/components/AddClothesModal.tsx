@@ -686,6 +686,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
               }`}
             >
               <span className="text-sm font-medium text-[#29343a]">Drop photos here, or click to choose</span>
+              <span className="-mt-2 text-xs text-[#5d6874]">Up to {MAX_PHOTOS} photos</span>
               <span className="rounded-full bg-[#121821] px-5 py-2.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_#ffffff35,0_3px_10px_#222d3418] hover:bg-[#2a3542]">
                 Choose photos
               </span>
@@ -1032,7 +1033,7 @@ export function AddClothesModal<T extends { id: string; imageUrl: string }>({
                   <span className="flex flex-wrap gap-x-4 gap-y-1">
                     {photos.length < MAX_PHOTOS && (
                       <label className="cursor-pointer text-sm font-medium text-[#445159] hover:underline">
-                        + Add more photos
+                        + Add more photos ({photos.length} of {MAX_PHOTOS})
                         <input type="file" multiple accept={ACCEPTED_TYPES.join(",")} className="hidden" onChange={handleInputChange} />
                       </label>
                     )}
